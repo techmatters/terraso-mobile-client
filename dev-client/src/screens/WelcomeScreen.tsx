@@ -64,11 +64,6 @@ export const WelcomeScreen = () => {
             })}
           </Text>
           <TranslatedBulletList i18nKeyPrefix="welcome.version_includes.bullet_" />
-
-          <Text variant="body1-strong" mb="sm">
-            {t('welcome.soil_id_changes.title')}
-          </Text>
-          <Text>{t('welcome.soil_id_changes.description')}</Text>
           <Box height="24px" />
 
           {/* <Text variant="body1-strong" mb="sm">
