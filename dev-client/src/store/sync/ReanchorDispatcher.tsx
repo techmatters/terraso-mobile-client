@@ -16,6 +16,7 @@
  */
 
 import {useEffect, useRef} from 'react';
+import {Platform} from 'react-native';
 import {useStore} from 'react-redux';
 
 import {PostHog, usePostHog} from 'posthog-react-native';
@@ -122,7 +123,10 @@ export const ReanchorDispatcher = () => {
   const inProgress = useRef(false);
 
   useEffect(() => {
-    if (currentUserID === undefined || reanchorDone) {
+    // iOS-only: the staging→prod recovery is for the v396staging (iOS) cohort.
+    // Android shipped v395 prod and has nothing to recover, so skip entirely —
+    // no prod fetch, no PostHog events.
+    if (currentUserID === undefined || reanchorDone || Platform.OS !== 'ios') {
       return;
     }
 

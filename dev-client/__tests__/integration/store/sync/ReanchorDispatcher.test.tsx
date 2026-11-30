@@ -15,6 +15,8 @@
  * along with this program. If not, see https://www.gnu.org/licenses/.
  */
 
+import {Platform} from 'react-native';
+
 import {render} from '@testing/integration/utils';
 import {usePostHog} from 'posthog-react-native';
 
@@ -81,6 +83,8 @@ describe('ReanchorDispatcher', () => {
       >);
     // The one-time guard is the persisted flag; start each test with it unset.
     kvStorage.remove(PROD_REANCHOR_DONE_KEY);
+    // iOS-only feature; default the platform to iOS for the other tests.
+    Platform.OS = 'ios';
   });
 
   test('dispatches re-anchor when logged in, online, foreground, and flag unset', () => {
@@ -128,5 +132,12 @@ describe('ReanchorDispatcher', () => {
   test('does not re-anchor for internal/staff accounts', () => {
     render(<ReanchorDispatcher />, {initialState: stateWithInternalUser});
     expect(pullUserDataMock).not.toHaveBeenCalled();
+  });
+
+  test('does not re-anchor on Android (iOS-only feature)', () => {
+    Platform.OS = 'android';
+    render(<ReanchorDispatcher />, {initialState: stateWithLoggedInUser});
+    expect(pullUserDataMock).not.toHaveBeenCalled();
+    expect(captureMock).not.toHaveBeenCalled();
   });
 });
