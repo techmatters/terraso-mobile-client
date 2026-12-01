@@ -4,16 +4,15 @@
 # Usage (from dev-client; arguments go to `maestro test`):
 #   npm run e2e                                    # all flows in e2e/
 #   npm run e2e -- e2e/launch.yaml                 # one flow
+#   npm run e2e -- --platform ios                  # all flows on iOS simulator (or android)
 #   npm run e2e -- --device emulator-5554 e2e/     # pick a device when several are running
 set -euo pipefail
 
 METRO_PORT=8081
 MAESTRO="$HOME/.maestro/bin/maestro"
 
-if [[ ! -x "$MAESTRO" ]]; then
-  echo "Maestro isn't installed. Run: npm run install-maestro" >&2
-  exit 1
-fi
+# Installs Maestro, or switches to the pinned version after someone bumps it; silent when already up to date.
+bash "$(dirname "$0")/install-maestro" --quiet
 
 # While Studio is open it holds the device, and CLI runs fail with DeviceServerDiedException.
 if pgrep -f "Maestro Studio" >/dev/null; then

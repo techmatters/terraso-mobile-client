@@ -5,6 +5,10 @@
 
 set -euo pipefail
 
+# --quiet: print nothing when already up to date (scripts/e2e runs this before every test run).
+quiet=false
+[[ "${1:-}" == "--quiet" ]] && quiet=true
+
 MAESTRO_VERSION="2.12.1"
 MAESTRO_SHA256="54dbb0716425626604973cbb374c585ca30272375d9ce15177a1152765ddd9d7"
 
@@ -19,7 +23,7 @@ installed_version() {
 }
 
 if [[ "$(installed_version)" == "$MAESTRO_VERSION" ]]; then
-  echo "Maestro $MAESTRO_VERSION already installed in $INSTALL_DIR"
+  [[ "$quiet" == true ]] || echo "Maestro $MAESTRO_VERSION already installed in $INSTALL_DIR"
 else
   if ! command -v java >/dev/null; then
     echo "Maestro needs Java 17+, and java isn't on PATH." >&2
@@ -30,7 +34,10 @@ else
   trap 'rm -rf "$tmp"' EXIT
 
   echo "Downloading Maestro $MAESTRO_VERSION..."
-  curl -fsSL -o "$tmp/maestro.zip" "$URL"
+  if ! curl -fsSL -o "$tmp/maestro.zip" "$URL"; then
+    echo "Couldn't download Maestro $MAESTRO_VERSION from $URL. Check MAESTRO_VERSION in this script and your internet connection." >&2
+    exit 1
+  fi
 
   actual=$(shasum -a 256 "$tmp/maestro.zip" | cut -d' ' -f1)
   if [[ "$actual" != "$MAESTRO_SHA256" ]]; then
@@ -47,7 +54,7 @@ else
   echo "Installed Maestro $MAESTRO_VERSION in $INSTALL_DIR"
 fi
 
-if [[ ":$PATH:" != *":$INSTALL_DIR/bin:"* ]]; then
+if [[ "$quiet" == false && ":$PATH:" != *":$INSTALL_DIR/bin:"* ]]; then
   echo
   echo "Add Maestro to your PATH (e.g. in ~/.zshrc):"
   echo "  export PATH=\"\$PATH:$INSTALL_DIR/bin\""
