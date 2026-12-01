@@ -59,6 +59,7 @@ export type BaseButtonProps = {
   rightIcon?: IconName;
   disabled?: boolean;
   onPress?: PressableProps['onPress'];
+  testID?: string;
 };
 
 export const BaseButton = ({
@@ -71,6 +72,7 @@ export const BaseButton = ({
   rightIcon,
   disabled,
   onPress,
+  testID,
 }: BaseButtonProps) => {
   const [pressed, setPressed] = useState(false);
   const onPressIn = useCallback(() => setPressed(true), [setPressed]);
@@ -89,6 +91,7 @@ export const BaseButton = ({
 
   return (
     <Pressable
+      testID={testID}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{disabled}}
