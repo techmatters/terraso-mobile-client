@@ -10,3 +10,6 @@ clean-simulators:
 clean: clean-watchman clean-simulators
 	rm -rf dev-client/node_modules dev-client/ios dev-client/android
 	cd dev-client && npm ci && npm run prebuild --clean && npm run start -- --reset-cache
+
+install-maestro:
+	bash dev-client/scripts/install-maestro

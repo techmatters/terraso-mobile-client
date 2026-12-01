@@ -6,17 +6,17 @@ Status: early setup. Sign-in and offline support are not built yet, so flows can
 
 ## Install
 
-From `dev-client`:
+`npm run e2e` (see [Run](#run)) installs Maestro on first use, and switches to the new version after someone bumps it. To install without running tests, from the repo root:
 
 ```sh
-npm run install-maestro
+make install-maestro
 ```
 
-This installs the Maestro version pinned in [scripts/install-maestro](../scripts/install-maestro) into `~/.maestro`, after checking the download against a pinned SHA-256. Re-run it after pulling a version bump. Don't install Maestro with Homebrew or Maestro's own install script: they install whatever is latest, so your version can drift from everyone else's and from CI. (Also, a plain `brew install maestro` installs an unrelated app with the same name.)
+Either way, [scripts/install-maestro](../scripts/install-maestro) installs the pinned Maestro version into `~/.maestro`, after checking the download against a pinned SHA-256. Don't install Maestro with Homebrew or Maestro's own install script, and don't follow Maestro's "upgrade" prompts: they install whatever is latest, so your version can drift from everyone else's and from CI. (Also, a plain `brew install maestro` installs an unrelated app with the same name.)
 
 Maestro needs Java 17+ (pinned in the repo's `.tool-versions`).
 
-Then add this to your shell profile (e.g. `~/.zshrc`):
+`npm run e2e` doesn't need anything in your shell profile. If you'll also run `maestro` yourself (e.g. `maestro studio`), add this to your profile (e.g. `~/.zshrc`):
 
 ```sh
 export PATH="$PATH:$HOME/.maestro/bin"
@@ -27,7 +27,13 @@ export MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true
 export MAESTRO_DISABLE_UPDATE_CHECK=true
 ```
 
-To bump the version, update `MAESTRO_VERSION` and `MAESTRO_SHA256` in the install script, using the `checksums_sha256.txt` file from the [release](https://github.com/mobile-dev-inc/maestro/releases).
+### Bumping the version
+
+Bump monthly, or along with the team's dependency updates. Maestro doesn't flag security fixes in its releases, so don't wait for something to break.
+
+1. On Maestro's [releases page](https://github.com/mobile-dev-inc/maestro/releases), pick the latest `cli-*` release and open its `checksums_sha256.txt`.
+2. In [scripts/install-maestro](../scripts/install-maestro), set `MAESTRO_VERSION` to the new version and `MAESTRO_SHA256` to the hash listed for `maestro.zip`.
+3. Run `npm run e2e`. It installs the new version, then runs the flows. If they pass, commit. Teammates get the new version on their next `npm run e2e`.
 
 ## Run
 
@@ -39,12 +45,18 @@ To bump the version, update `MAESTRO_VERSION` and `MAESTRO_SHA256` in the instal
    ```sh
    npm run e2e                                  # all flows
    npm run e2e -- e2e/launch.yaml               # one flow
-   npm run e2e -- --device <id> e2e/            # when several devices are running
+   npm run e2e -- --platform ios                # only on the iOS simulator (or android)
+   npm run e2e -- --device <id> e2e/            # a specific simulator/emulator
    ```
+
+   If no device of the requested platform is running, Maestro waits and starts on the first one that boots rather than failing.
 
 [scripts/e2e](../scripts/e2e) checks that Metro is running and Maestro Studio isn't, points Android devices' port 8081 at Metro (`adb reverse`), and tells the flows Metro's address. They need it because clearing the app's data also makes the dev build forget where Metro is. Anything after `--` goes to `maestro test`.
 
-**Reading the result:** a passing run ends with `[Passed]` and every step marked ✅. A failed step shows ❌. If every step stays 🔲, the run never started; the reason is in `maestro.log` in the debug folder Maestro prints at the end.
+**Reading the result:**
+
+- Running one flow shows each step: ✅ passed, ❌ failed, 🔲 not run. If every step stays 🔲, the run never started; the reason is in `maestro.log` in the debug folder Maestro prints at the end.
+- Running several flows (e.g. plain `npm run e2e`) shows only one line per flow, like `[Failed] launch (21s) (Assertion is false: ...)`. To see the steps of a failed flow, re-run it alone: `npm run e2e -- e2e/launch.yaml`.
 
 `maestro studio` opens an interactive browser UI for inspecting elements and trying commands, which helps when writing a flow.
 
