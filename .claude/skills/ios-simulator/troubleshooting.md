@@ -4,7 +4,7 @@ Read from the `ios-simulator` skill when the app fails to load or something on s
 
 ## App fails to load
 
-- **"Unable to resolve module …" for a file that exists in `node_modules`**: Metro was started before `node_modules` was reinstalled, so its cache is stale. Restart Metro with `npm run start -- --clear` (from `dev-client`).
+- **"Unable to resolve module …" for a file that exists in `node_modules`**: Metro was started before `node_modules` was reinstalled, so its cache is stale. Ask the user to restart Metro with `npm run start -- --clear` (from `dev-client`).
 - **"React Native version mismatch" or "Cannot find native module '…'"**: the installed native build predates a native dependency change (compare `stat` on the `get_app_container` path with `git log -- dev-client/package.json`). Use another simulator if one has a newer build; otherwise ask the user, then rebuild (~6 min) against the running Metro:
   ```sh
   IOS_DEVICE_ID=<udid> npm run rebuild-native-ios
