@@ -1,0 +1,54 @@
+#!/bin/bash
+# Install the pinned Maestro CLI into ~/.maestro so every dev and CI runner uses the same version.
+#
+# Downloads the release zip from GitHub and checks it against the SHA-256 pinned below, rather than piping Maestro's remote install script into bash. To bump: update both values from the release's checksums_sha256.txt (https://github.com/mobile-dev-inc/maestro/releases).
+
+set -euo pipefail
+
+MAESTRO_VERSION="2.12.1"
+MAESTRO_SHA256="54dbb0716425626604973cbb374c585ca30272375d9ce15177a1152765ddd9d7"
+
+INSTALL_DIR="$HOME/.maestro"
+URL="https://github.com/mobile-dev-inc/maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip"
+
+# Ask Maestro itself (about 1 s) rather than recording what we installed, so an install by other means, like Maestro's own upgrade command, gets corrected.
+installed_version() {
+  [[ -x "$INSTALL_DIR/bin/maestro" ]] || return 0
+  MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true MAESTRO_DISABLE_UPDATE_CHECK=true \
+    "$INSTALL_DIR/bin/maestro" --version 2>/dev/null | tail -n 1 || true
+}
+
+if [[ "$(installed_version)" == "$MAESTRO_VERSION" ]]; then
+  echo "Maestro $MAESTRO_VERSION already installed in $INSTALL_DIR"
+else
+  if ! command -v java >/dev/null; then
+    echo "Maestro needs Java 17+, and java isn't on PATH." >&2
+    exit 1
+  fi
+
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+
+  echo "Downloading Maestro $MAESTRO_VERSION..."
+  curl -fsSL -o "$tmp/maestro.zip" "$URL"
+
+  actual=$(shasum -a 256 "$tmp/maestro.zip" | cut -d' ' -f1)
+  if [[ "$actual" != "$MAESTRO_SHA256" ]]; then
+    echo "Checksum mismatch for maestro.zip (expected $MAESTRO_SHA256, got $actual). Not installing." >&2
+    exit 1
+  fi
+
+  unzip -q "$tmp/maestro.zip" -d "$tmp"
+
+  # Replace only bin/ and lib/: ~/.maestro also holds Maestro's own test output and logs.
+  mkdir -p "$INSTALL_DIR"
+  rm -rf "$INSTALL_DIR/bin" "$INSTALL_DIR/lib"
+  mv "$tmp/maestro/bin" "$tmp/maestro/lib" "$INSTALL_DIR/"
+  echo "Installed Maestro $MAESTRO_VERSION in $INSTALL_DIR"
+fi
+
+if [[ ":$PATH:" != *":$INSTALL_DIR/bin:"* ]]; then
+  echo
+  echo "Add Maestro to your PATH (e.g. in ~/.zshrc):"
+  echo "  export PATH=\"\$PATH:$INSTALL_DIR/bin\""
+fi

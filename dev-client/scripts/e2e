@@ -1,0 +1,47 @@
+#!/bin/bash
+# Run the Maestro E2E flows against a dev build. Flows clear the app's data, which makes the dev build forget Metro's address, so this checks Metro is up, forwards Metro's port to connected Android devices, and passes the Metro URL to the flows.
+#
+# Usage (from dev-client; arguments go to `maestro test`):
+#   npm run e2e                                    # all flows in e2e/
+#   npm run e2e -- e2e/launch.yaml                 # one flow
+#   npm run e2e -- --device emulator-5554 e2e/     # pick a device when several are running
+set -euo pipefail
+
+METRO_PORT=8081
+MAESTRO="$HOME/.maestro/bin/maestro"
+
+if [[ ! -x "$MAESTRO" ]]; then
+  echo "Maestro isn't installed. Run: npm run install-maestro" >&2
+  exit 1
+fi
+
+# While Studio is open it holds the device, and CLI runs fail with DeviceServerDiedException.
+if pgrep -f "Maestro Studio" >/dev/null; then
+  echo "Maestro Studio is running. Quit it (Cmd+Q), wait about 30 seconds, then try again." >&2
+  exit 1
+fi
+
+if ! curl -s -m 3 "http://localhost:$METRO_PORT/status" | grep -q "packager-status:running"; then
+  echo "Metro isn't running on port $METRO_PORT. Start it in another terminal with: npm run start" >&2
+  exit 1
+fi
+
+# An Android emulator's "localhost" is the emulator itself; this makes its port 8081 reach Metro on this computer. The forwarding is lost when the emulator restarts, so redo it every run.
+if command -v adb >/dev/null; then
+  for serial in $(adb devices | awk 'NR > 1 && $2 == "device" { print $1 }'); do
+    adb -s "$serial" reverse "tcp:$METRO_PORT" "tcp:$METRO_PORT" >/dev/null
+  done
+fi
+
+has_target=false
+for arg in "$@"; do
+  [[ -e "$arg" ]] && has_target=true
+done
+if [[ "$has_target" == false ]]; then
+  set -- "$@" e2e/
+fi
+
+export MAESTRO_CLI_NO_ANALYTICS=true
+export MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true
+export MAESTRO_DISABLE_UPDATE_CHECK=true
+exec "$MAESTRO" test -e "DEV_BUNDLE_URL=http://localhost:$METRO_PORT" "$@"
