@@ -13,6 +13,7 @@
     "rebuild-native-android": "bash scripts/rebuild_all --native-only --no-bundler android",
     "list-ios-devices": "bash scripts/list-ios-devices",
     "pick-ios-device": "bash scripts/pick-ios-device",
+    "e2e": "bash scripts/e2e",
     "update-version": "bash scripts/update-version.sh",
     "eslint": "eslint ./ --ext .js --ext .ts --ext .tsx --max-warnings 0 --ignore-path ../.gitignore",
     "lint": "npm run eslint && npm run prettier",

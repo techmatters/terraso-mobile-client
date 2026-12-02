@@ -1,0 +1,50 @@
+#!/bin/bash
+# Run the Maestro E2E flows against a dev build. Flows clear the app's data, which makes the dev build forget Metro's address, so this checks Metro is up, forwards Metro's port to connected Android devices, and passes the Metro URL to the flows.
+#
+# Usage (from dev-client; arguments go to `maestro test`, and must include the flows to run):
+#   npm run e2e                                    # all flows in e2e/
+#   npm run e2e -- e2e/launch.yaml                 # one flow (includes status of each step of the flow)
+#   npm run e2e -- --platform ios e2e/             # all flows on iOS simulator (or android)
+#   npm run e2e -- --device emulator-5554 e2e/     # pick a device when several are running
+set -euo pipefail
+
+METRO_PORT=8081
+MAESTRO="$HOME/.maestro/bin/maestro"
+
+# Installs Maestro, or switches to the pinned version after someone bumps it; silent when already up to date.
+bash "$(dirname "$0")/install-maestro" --quiet
+
+# While Studio is open it holds the device, and CLI runs fail with DeviceServerDiedException.
+if pgrep -f "Maestro Studio" >/dev/null; then
+  echo "Maestro Studio is running. Quit it (Cmd+Q), wait about 30 seconds, then try again." >&2
+  exit 1
+fi
+
+if ! curl -s -m 3 "http://localhost:$METRO_PORT/status" | grep -q "packager-status:running"; then
+  echo "Metro isn't running on port $METRO_PORT. Start it in another terminal with: npm run start" >&2
+  exit 1
+fi
+
+# An Android emulator's "localhost" is the emulator itself; this makes its port 8081 reach Metro on this computer. The forwarding is lost when the emulator restarts, so redo it every run.
+if command -v adb >/dev/null; then
+  for serial in $(adb devices | awk 'NR > 1 && $2 == "device" { print $1 }'); do
+    adb -s "$serial" reverse "tcp:$METRO_PORT" "tcp:$METRO_PORT" >/dev/null
+  done
+fi
+
+# Default only when there are no arguments: guessing which arguments are flows misfired on option values that happen to be existing paths, like `--platform ios` (dev-client/ios/).
+if [[ $# -eq 0 ]]; then
+  set -- e2e/
+fi
+
+export MAESTRO_CLI_NO_ANALYTICS=true
+export MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true
+export MAESTRO_DISABLE_UPDATE_CHECK=true
+status=0
+"$MAESTRO" test -e "DEV_BUNDLE_URL=http://localhost:$METRO_PORT" "$@" || status=$?
+# Maestro exits 2 when it rejects the arguments, most likely because options were passed without a flow.
+if [[ $status -eq 2 ]]; then
+  echo >&2
+  echo "Hint: when passing options, end the command with the flows to run, e.g. npm run e2e -- --platform ios e2e/" >&2
+fi
+exit $status

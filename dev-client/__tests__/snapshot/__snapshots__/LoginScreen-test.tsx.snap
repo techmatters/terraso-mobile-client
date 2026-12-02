@@ -204,6 +204,7 @@ exports[`renders correctly 1`] = `
                           },
                         ]
                       }
+                      testID="login-google"
                     >
                       <View
                         dataSet={{}}
@@ -312,6 +313,7 @@ exports[`renders correctly 1`] = `
                           },
                         ]
                       }
+                      testID="login-microsoft"
                     >
                       <View
                         dataSet={{}}
@@ -378,6 +380,7 @@ exports[`renders correctly 1`] = `
                           "width": 275,
                         }
                       }
+                      testID="login-apple"
                     />
                   </View>
                   <Text
