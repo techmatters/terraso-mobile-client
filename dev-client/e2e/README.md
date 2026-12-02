@@ -2,7 +2,7 @@
 
 Smoke tests that drive the real app on an iOS simulator or Android emulator, using [Maestro](https://docs.maestro.dev). Each test is a YAML "flow" in this directory. The same flows run on both platforms.
 
-Status: early setup. Sign-in and offline support are not built yet, so flows can only cover screens reachable while signed out.
+Status: early setup. Flows do not yet support sign-in and offline.
 
 ## Install
 
