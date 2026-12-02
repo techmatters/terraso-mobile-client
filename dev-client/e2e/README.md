@@ -45,13 +45,13 @@ Bump monthly, or along with the team's dependency updates. Maestro doesn't flag 
    ```sh
    npm run e2e                                  # all flows
    npm run e2e -- e2e/launch.yaml               # one flow
-   npm run e2e -- --platform ios                # only on the iOS simulator (or android)
+   npm run e2e -- --platform ios e2e/           # only on the iOS simulator (or android)
    npm run e2e -- --device <id> e2e/            # a specific simulator/emulator
    ```
 
    If no device of the requested platform is running, Maestro waits and starts on the first one that boots rather than failing.
 
-[scripts/e2e](../scripts/e2e) checks that Metro is running and Maestro Studio isn't, points Android devices' port 8081 at Metro (`adb reverse`), and tells the flows Metro's address. They need it because clearing the app's data also makes the dev build forget where Metro is. Anything after `--` goes to `maestro test`.
+[scripts/e2e](../scripts/e2e) checks that Metro is running and Maestro Studio isn't, points Android devices' port 8081 at Metro (`adb reverse`), and tells the flows Metro's address. They need it because clearing the app's data also makes the dev build forget where Metro is. Anything after `--` goes to `maestro test`. If you pass anything, also name the flows to run (a file, or `e2e/` for all); otherwise Maestro fails with `Missing required parameter: '<flowFiles>'`.
 
 **Reading the result:**
 
@@ -71,5 +71,5 @@ Bump monthly, or along with the team's dependency updates. Maestro doesn't flag 
 - **Select elements by `testID`** (`id: login-screen`). Maestro matches React Native's `testID` on both platforms. If an element has no `testID`, add one in the app rather than matching on visible text: text changes with the device language and copy edits.
 - **Wait for elements, not time.** Use `assertVisible` or `extendedWaitUntil` for things that load; avoid fixed delays.
 - **Start every flow with `runFlow: subflows/start-fresh.yaml`**, or a subflow that runs it, so each flow passes on its own and in any order. Maestro doesn't reset the app between flows. Don't use `launchApp: {clearState: true}` instead: on a dev build it doesn't reconnect to Metro. Cleared state means the welcome screen shows first.
-- **Keep the device language set to English** until every selector uses a `testID`.
+- **Keep the device language set to English.** `subflows/start-fresh.yaml` dismisses the Expo developer menu by its English text ("Continue", "Close"). That menu is Expo's, so we can't add `testID`s to it.
 - **Don't use Maestro Cloud** (`maestro cloud`, `maestro login`): it uploads the app build to Maestro's servers.

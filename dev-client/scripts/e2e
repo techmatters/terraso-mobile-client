@@ -1,10 +1,10 @@
 #!/bin/bash
 # Run the Maestro E2E flows against a dev build. Flows clear the app's data, which makes the dev build forget Metro's address, so this checks Metro is up, forwards Metro's port to connected Android devices, and passes the Metro URL to the flows.
 #
-# Usage (from dev-client; arguments go to `maestro test`):
+# Usage (from dev-client; arguments go to `maestro test`, and must include the flows to run):
 #   npm run e2e                                    # all flows in e2e/
-#   npm run e2e -- e2e/launch.yaml                 # one flow
-#   npm run e2e -- --platform ios                  # all flows on iOS simulator (or android)
+#   npm run e2e -- e2e/launch.yaml                 # one flow (includes status of each step of the flow)
+#   npm run e2e -- --platform ios e2e/             # all flows on iOS simulator (or android)
 #   npm run e2e -- --device emulator-5554 e2e/     # pick a device when several are running
 set -euo pipefail
 
@@ -32,15 +32,19 @@ if command -v adb >/dev/null; then
   done
 fi
 
-has_target=false
-for arg in "$@"; do
-  [[ -e "$arg" ]] && has_target=true
-done
-if [[ "$has_target" == false ]]; then
-  set -- "$@" e2e/
+# Default only when there are no arguments: guessing which arguments are flows misfired on option values that happen to be existing paths, like `--platform ios` (dev-client/ios/).
+if [[ $# -eq 0 ]]; then
+  set -- e2e/
 fi
 
 export MAESTRO_CLI_NO_ANALYTICS=true
 export MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true
 export MAESTRO_DISABLE_UPDATE_CHECK=true
-exec "$MAESTRO" test -e "DEV_BUNDLE_URL=http://localhost:$METRO_PORT" "$@"
+status=0
+"$MAESTRO" test -e "DEV_BUNDLE_URL=http://localhost:$METRO_PORT" "$@" || status=$?
+# Maestro exits 2 when it rejects the arguments, most likely because options were passed without a flow.
+if [[ $status -eq 2 ]]; then
+  echo >&2
+  echo "Hint: when passing options, end the command with the flows to run, e.g. npm run e2e -- --platform ios e2e/" >&2
+fi
+exit $status

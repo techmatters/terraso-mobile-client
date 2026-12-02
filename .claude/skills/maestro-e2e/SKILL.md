@@ -12,7 +12,7 @@ If you hit a new problem and find a reliable fix that teammates are likely to hi
 ## Before running anything
 
 - **Installing Maestro:** `npm run e2e` installs or updates it to the pinned version automatically (the first time downloads about 350 MB). To install without running tests, use `make install-maestro` from the repo root. Never install or upgrade Maestro another way (Homebrew, `curl | bash`, Maestro's upgrade prompt). The `maestro` binary is at `~/.maestro/bin/maestro` and may not be on your `PATH`.
-- **Run flows with `npm run e2e -- <maestro test args>`**, not `maestro test` directly. The script sets the analytics opt-outs, sets up Metro forwarding and passes `DEV_BUNDLE_URL`. For any other `maestro` command (e.g. `hierarchy`), prefix it with the opt-out variables, since the user's profile may not set them:
+- **Run flows with `npm run e2e -- <maestro test args> <flow file or e2e/>`**, not `maestro test` directly. Only a bare `npm run e2e` defaults to all flows; with any arguments, you must name the flows. The script sets the analytics opt-outs, sets up Metro forwarding and passes `DEV_BUNDLE_URL`. For any other `maestro` command (e.g. `hierarchy`), prefix it with the opt-out variables, since the user's profile may not set them:
   ```sh
   MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true MAESTRO_DISABLE_UPDATE_CHECK=true ~/.maestro/bin/maestro hierarchy
   ```
