@@ -22,9 +22,13 @@ import {AppBarIconButton} from 'terraso-mobile-client/components/buttons/icons/a
 import {IconName} from 'terraso-mobile-client/components/icons/Icon';
 import {useNavigation} from 'terraso-mobile-client/navigation/hooks/useNavigation';
 
-type Props = {icon?: IconName; testID?: string};
+type Props = {icon?: IconName; accessibilityLabel?: string; testID?: string};
 
-export const ScreenBackButton = ({icon = 'arrow-back', testID}: Props) => {
+export const ScreenBackButton = ({
+  icon = 'arrow-back',
+  accessibilityLabel,
+  testID,
+}: Props) => {
   const {t} = useTranslation();
   const navigation = useNavigation();
   const goBack = useCallback(() => navigation.pop(), [navigation]);
@@ -32,9 +36,7 @@ export const ScreenBackButton = ({icon = 'arrow-back', testID}: Props) => {
   return (
     <AppBarIconButton
       name={icon}
-      accessibilityLabel={
-        icon === 'close' ? t('general.close') : t('general.back')
-      }
+      accessibilityLabel={accessibilityLabel ?? t('general.back')}
       testID={testID}
       onPress={goBack}
     />

@@ -457,7 +457,8 @@
         "help_button": "Help",
         "info_button": "More info",
         "expand": "Expand {{name}}",
-        "collapse": "Collapse {{name}}"
+        "collapse": "Collapse {{name}}",
+        "add_photo_label": "Add photo"
     },
     "permissions": {
         "camera_title": "LandPKS Soil ID needs to access your camera",
@@ -835,6 +836,8 @@
             "crop_reference": "Crop image to show only the 3M Canary Yellow Post-it Note. Pinch the image with your thumb and forefinger to zoom in (pinching inward) or zoom out (pinching outward). Move the image in the box by swiping with one finger.",
             "soil": "Soil",
             "crop_soil": "Crop image to show only the soil sample. Pinch the image with your thumb and forefinger to zoom in (pinching inward) or zoom out (pinching outward). Move the image in the box by swiping with one finger.",
+            "crop_reference_label": "Crop reference photo",
+            "crop_soil_label": "Crop soil photo",
             "soil_condition": "Soil condition:",
             "lighting_condition": "Photo has even lighting and no shadows:",
             "analyze": "Analyze",

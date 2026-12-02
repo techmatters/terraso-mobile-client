@@ -15,6 +15,7 @@
  * along with this program. If not, see https://www.gnu.org/licenses/.
  */
 
+import {useTranslation} from 'react-i18next';
 import {Pressable} from 'react-native';
 
 import {Icon} from 'terraso-mobile-client/components/icons/Icon';
@@ -30,10 +31,14 @@ type Props = {
 };
 
 export const PickImageButton = ({featureName, onPick}: Props) => {
+  const {t} = useTranslation();
   return (
     <ImagePicker featureName={featureName} onPick={onPick}>
       {onOpen => (
-        <Pressable onPress={onOpen}>
+        <Pressable
+          onPress={onOpen}
+          accessibilityRole="button"
+          accessibilityLabel={t('general.add_photo_label')}>
           <Box
             borderRadius="24px"
             width="180px"

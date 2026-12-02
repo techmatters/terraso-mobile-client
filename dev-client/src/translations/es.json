@@ -449,7 +449,8 @@
         "help_button": "Ayuda",
         "info_button": "Más información",
         "expand": "Expandir {{name}}",
-        "collapse": "Contraer {{name}}"
+        "collapse": "Contraer {{name}}",
+        "add_photo_label": "Agregar foto"
     },
     "errors": {
         "sync_conflict": {
@@ -701,6 +702,8 @@
             },
             "crop_reference": "Recorta la imagen para mostrar sólo la nota 3M Post-it de color amarillo canario. Pellizca la imagen con el pulgar y el índice para acercarla (pellizcando hacia dentro) o alejarla (pellizcando hacia fuera). Mueve la imagen en el recuadro deslizando con un dedo.",
             "crop_soil": "Recorta la imagen para mostrar sólo la muestra de suelo. Pellizca la imagen con el pulgar y el índice para acercarla (pellizcando hacia dentro) o alejarla (pellizcando hacia fuera). Mueve la imagen en el recuadro deslizando con un dedo.",
+            "crop_reference_label": "Recortar foto de referencia",
+            "crop_soil_label": "Recortar foto del suelo",
             "soil_condition": "Condición del suelo:",
             "lighting_condition": "La foto tiene una iluminación uniforme y sin sombras:",
             "use_photo_instead": "¿No conoces los valores de color del suelo? Utiliza una foto en su lugar (guía incluida).",

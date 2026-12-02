@@ -449,7 +449,8 @@
         "help_button": "Aide",
         "info_button": "Plus d'informations",
         "expand": "Développer {{name}}",
-        "collapse": "Réduire {{name}}"
+        "collapse": "Réduire {{name}}",
+        "add_photo_label": "Ajouter une photo"
     },
     "errors": {
         "sync_conflict": {
@@ -701,6 +702,8 @@
             },
             "crop_reference": "Recadrez l'image pour afficher uniquement le Post-it 3M Jaune Canari. Pincez l'image entre le pouce et l'index pour zoomer (pincer vers l'intérieur) ou dézoomer (pincer vers l'extérieur). Déplacez l'image dans le cadre en faisant glisser un doigt.",
             "crop_soil": "Recadrez l'image pour afficher uniquement l'échantillon de sol. Pincez l'image entre le pouce et l'index pour zoomer (pincer vers l'intérieur) ou dézoomer (pincer vers l'extérieur). Déplacez l'image dans le cadre en faisant glisser un doigt.",
+            "crop_reference_label": "Recadrer la photo de référence",
+            "crop_soil_label": "Recadrer la photo du sol",
             "soil_condition": "État du sol :",
             "lighting_condition": "La photo a un éclairage uniforme et aucune ombre :",
             "use_photo_instead": "Vous ne connaissez pas les valeurs de couleur du sol ? Utilisez plutôt une photo (guide inclus).",

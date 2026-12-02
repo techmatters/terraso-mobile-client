@@ -167,7 +167,10 @@ export const ColorAnalysisHomeScreen = () => {
               <Column key={key} alignItems="flex-start">
                 <Text variant="body1-strong">{t(`soil.color.${key}`)}</Text>
                 <Box height="sm" />
-                <Pressable onPress={onPress}>
+                <Pressable
+                  onPress={onPress}
+                  accessibilityRole="button"
+                  accessibilityLabel={t(`soil.color.crop_${key}_label`)}>
                   <Box
                     width="100px"
                     height="100px"
