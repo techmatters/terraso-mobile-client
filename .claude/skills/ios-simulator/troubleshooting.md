@@ -10,7 +10,7 @@ Read from the `ios-simulator` skill when the app fails to load or something on s
   IOS_DEVICE_ID=<udid> npm run rebuild-native-ios
   ```
   Avoid `rebuild-all-ios` unless deps are broken: it deletes `node_modules`, runs `npm ci`, and starts its own Metro on 8081. The script may print "Build failed" when only Expo's final open-the-Simulator step errored; if the app container's timestamp is fresh, load via the deep link.
-- **Login screen when the user was signed in, or backend errors**: the backend URL in the user's secrets `.env` may be stale (e.g. their IP changed after switching wifi). Ask them to check it, then restart Metro.
+- **Login screen (Google/Microsoft/Apple only)**: never sign in with the user's accounts. Backend connection problems may come from a stale backend URL in the user's secrets `.env` (e.g. their IP changed after switching wifi); ask them to check it, then restart Metro. Otherwise ask them to sign in once; the session persists.
 
 ## Elements missing from snapshots
 

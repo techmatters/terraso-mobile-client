@@ -7,7 +7,7 @@ description: Drive the LandPKS app in an iOS simulator (launch, navigate, tap, t
 
 Uses the MobileBuildMCP server (tools named `mcp__MobileBuildMCP__*`).
 
-If you hit a new problem and find a reliable fix that other teammates are likely to hit too, add it to [troubleshooting.md](troubleshooting.md).
+If you hit a new problem and find a reliable fix that other teammates are likely to hit too, propose adding it to [troubleshooting.md](troubleshooting.md) and ask the user before editing. Skip one-offs specific to one machine or session.
 
 ## Prerequisites
 

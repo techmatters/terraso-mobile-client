@@ -44,7 +44,8 @@
         "dashboard": {
             "privacy": "Confidentialité des données",
             "delete_button": "Supprimer ce site",
-            "default_title": "Marqueur temporaire"
+            "default_title": "Marqueur temporaire",
+            "settings_label": "Paramètres du site"
         },
         "notes": {
             "title": "Notes du site",
@@ -220,7 +221,10 @@
                 "offline": "Le score des propriétés du sol sera mis à jour lorsque vous serez en ligne."
             }
         },
-        "list_title_empty": "Créer un site"
+        "list_title_empty": "Créer un site",
+        "show_on_map_label": "Afficher {{siteName}} sur la carte",
+        "map_layers_label": "Changer la couche de carte",
+        "my_location_label": "Aller à ma position"
     },
     "projects": {
         "label": "Projet",
@@ -310,7 +314,8 @@
                 "title": "Transférer les sites ?",
                 "body": "Les sites transférés utiliseront les entrées, les paramètres et les rôles des membres de l'équipe de ce projet. \n\nSi des observations sont saisies à des profondeurs différentes de celles spécifiées dans ce projet, elles seront supprimées. Cette opération est irréversible.",
                 "action_name": "Transfert"
-            }
+            },
+            "site_options_label": "Options de {{siteName}}"
         },
         "search": {
             "placeholder": "Rechercher des projets",
@@ -439,7 +444,13 @@
             "overview": "Aperçu",
             "page_indicator": "Page {{current}} sur {{total}}",
             "got_it": "Compris !"
-        }
+        },
+        "back": "Retour",
+        "help_button": "Aide",
+        "info_button": "Plus d'informations",
+        "expand": "Développer {{name}}",
+        "collapse": "Réduire {{name}}",
+        "add_photo_label": "Ajouter une photo"
     },
     "errors": {
         "sync_conflict": {
@@ -522,7 +533,9 @@
             "bounds_labelled": "{{label}} : {{start}}–{{end}}{{units}}",
             "bounds_unitless": "{{start}}–{{end}}",
             "delete_button": "Supprimer la profondeur",
-            "edit_title": "Options de profondeur"
+            "edit_title": "Options de profondeur",
+            "edit_button_label": "Modifier la profondeur {{depth}}",
+            "delete_button_label": "Supprimer la profondeur {{depth}}"
         },
         "texture": {
             "title": "Texture du sol",
@@ -689,6 +702,8 @@
             },
             "crop_reference": "Recadrez l'image pour afficher uniquement le Post-it 3M Jaune Canari. Pincez l'image entre le pouce et l'index pour zoomer (pincer vers l'intérieur) ou dézoomer (pincer vers l'extérieur). Déplacez l'image dans le cadre en faisant glisser un doigt.",
             "crop_soil": "Recadrez l'image pour afficher uniquement l'échantillon de sol. Pincez l'image entre le pouce et l'index pour zoomer (pincer vers l'intérieur) ou dézoomer (pincer vers l'extérieur). Déplacez l'image dans le cadre en faisant glisser un doigt.",
+            "crop_reference_label": "Recadrer la photo de référence",
+            "crop_soil_label": "Recadrer la photo du sol",
             "soil_condition": "État du sol :",
             "lighting_condition": "La photo a un éclairage uniforme et aucune ombre :",
             "use_photo_instead": "Vous ne connaissez pas les valeurs de couleur du sol ? Utilisez plutôt une photo (guide inclus).",

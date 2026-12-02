@@ -15,6 +15,19 @@
  * along with this program. If not, see https://www.gnu.org/licenses/.
  */
 
+import {useTranslation} from 'react-i18next';
+
 import {ScreenBackButton} from 'terraso-mobile-client/components/buttons/icons/appBar/ScreenBackButton';
 
-export const ScreenCloseButton = () => <ScreenBackButton icon="close" />;
+type Props = {testID?: string};
+
+export const ScreenCloseButton = ({testID}: Props) => {
+  const {t} = useTranslation();
+  return (
+    <ScreenBackButton
+      icon="close"
+      accessibilityLabel={t('general.close')}
+      testID={testID}
+    />
+  );
+};
