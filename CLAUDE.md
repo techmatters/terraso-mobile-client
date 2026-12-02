@@ -15,36 +15,43 @@ cd dev-client
 ```
 
 ### Essential Commands
+
 - `npm run android` - Run on Android emulator/device
 - `npm run ios` - Run on iOS simulator
 - `npm run prebuild` - Generate native files (run before first build)
 - `npm run start` - Start Metro bundler
 
 ### Testing
+
 - `npm run test` - Run all tests (unit + integration)
 - `npm run test:unit` - Run unit tests only (fast, in src/)
-- `npm run test:integration` - Run integration tests only (slow, in __tests__/)
+- `npm run test:integration` - Run integration tests only (slow, in **tests**/)
 - `npm run update-tests` - Update snapshot tests
+- `npm run e2e` - Run end-to-end (Maestro) tests
 
 ### Code Quality
+
 - `npm run lint` - Run ESLint + Prettier checks
 - `npm run format` - Auto-fix ESLint + format with Prettier
 - `npm run check-ts` - TypeScript type checking
 - `npm run check-modules` - Check for unused dependencies
 
 ### From Root Directory
+
 - `make lint` - Full lint check (includes TypeScript and modules)
 - `make setup-git-hooks` - Install commit hooks
 
 ## Architecture
 
 ### State Management
+
 - Redux Toolkit with custom middleware architecture
 - Store located in `src/store/`
 - Global reducers for cross-cutting concerns: `soilIdGlobalReducer`, `siteGlobalReducer`, `projectGlobalReducer`
 - Custom persistence middleware for offline support
 
 ### Key Directories
+
 - `src/components/` - Reusable UI components
 - `src/screens/` - Screen-level components
 - `src/context/` - React Context providers
@@ -55,12 +62,14 @@ cd dev-client
 - `src/translations/` - i18n files (en.json, es.json, etc.)
 
 ### Testing Structure
+
 - Unit tests: `.test.ts/tsx` files alongside source code
 - Integration tests: `__tests__/` directory with full app testing
 - Snapshot tests: `__tests__/snapshot/` for UI regression testing
 - Test utilities: `jest/` directory (mapped to `@testing` import)
 
 ### Key Technologies
+
 - Expo with dev-client
 - React Native
 - Redux Toolkit + React Redux
@@ -72,11 +81,13 @@ cd dev-client
 - PostHog for analytics
 
 ### Configuration
+
 - Environment config in `app.config.ts`
 - Requires `.env` file with Mapbox and optional PostHog tokens
 - Two Jest configs: `jest.unit.config.js` and `jest.integration.config.js`
 
 ### Import Aliases
+
 - `terraso-mobile-client/` maps to `src/`
 - `@testing/` maps to `jest/` directory
 - Use modified full path, not relative paths (example: `terraso-mobile-client/model/sync/records`; not `/Users/myName/Documents/dev/mobile-client/dev-client/src/model/sync/records` or `./records`)
@@ -98,6 +109,7 @@ and are loaded at runtime by the npm scripts (via dotenv-cli) — they are not
 present in the interactive shell environment.
 
 When writing scripts that consume environment variables:
+
 - Never print, log, or echo values from process.env or os.environ
 - Never include env values in error messages or stack traces
 - If verifying a variable is set, print only its presence ("API_KEY: set"),
