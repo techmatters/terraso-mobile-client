@@ -15,6 +15,7 @@ If you hit a new problem and find a reliable fix that other teammates are likely
 - Android CLI. If `command -v android` fails, stop and ask the user to install it (`brew install --cask android-cli`, or see the link above). Its first run shows Google's terms and downloads its runtime.
 - **Pass `--no-metrics` to every `android` command.** Without it, Google collects usage data (commands and flags used); there's no global opt-out.
 - **No personal account on the emulator's system.** The Google account added to the emulator itself (Android Settings → Passwords & accounts) should be a test account with no personal data, or none at all, because you can see and use any app on the device. This is separate from signing in to LandPKS (step 5 below). If you notice signs of a personal account on the device (e.g. personal email notifications), mention it to the user.
+- **What Claude sees.** The element list and screenshots send what's on the emulator screen to Claude: the signed-in LandPKS account's data, other apps' screens, and (in screenshots) notifications. Use a test Google account on the emulator and a test LandPKS account with no personal data. Before your first look at the screen, tell the user once that screen contents will be sent to Claude.
 
 ## Getting the app running
 
@@ -45,11 +46,11 @@ If you hit a new problem and find a reliable fix that other teammates are likely
 
 - **Element list**: `python3 .claude/skills/android-simulator/scripts/layout.py` prints one line per element in the app's windows:
   ```
-  666,1197  #search-bar  text="Search sites"  [tap,long,edit]
-  523,1698  desc="Projects"  [tap]
+  666,1197  id=search-bar  text=Search sites  [tap,long,edit]
+  523,1698  desc=Projects  [tap]
   ```
-  That's the center in screen pixels, the `testID` (Android `resource-id`), the visible `text=` and/or accessibility label `desc=`, and what it accepts. The `text=`/`desc=` prefix is the selector key to match it with: tabs and icon buttons usually match only by `desc=`. Use it rather than raw `android layout`, whose output includes the status bar, and the status bar's notification descriptions can expose the user's email and account alerts.
-  - **Right after a tap that navigates, the list can still show the previous screen** (or be empty; the script retries that). Before trusting it, use `--wait-for <value>` with an element of the screen you expect, or `--wait` on your next tap. `--wait-for` matches a testID, text, or label exactly, or `/regex/`; it prints the list once found, or exits 1 after `--timeout` seconds (default 60).
+  That's the center in screen pixels, the `testID` `id=` (Android `resource-id`), the visible `text=` and/or accessibility label `desc=`, and what it accepts. Each `key=value` works as an `android input` selector as printed (e.g. `android input tap 'text=Search sites'`); don't add quotes, which become part of the value. Selectors split on commas, so for text with a comma or a `\n`, match a shorter piece or use `/regex/`. Tabs and icon buttons usually match only by `desc=`. Use it rather than raw `android layout`: you check the screen after nearly every action, and its output is several times shorter. Raw output also includes the status bar, whose notification descriptions can expose the user's email and account alerts.
+  - **Right after a tap that navigates, the list can still show the previous screen** (or be empty; the script retries that, and exits 1 if it stays empty). Before trusting it, use `--wait-for <value>` with an element of the screen you expect, or `--wait` on your next tap. `--wait-for` matches an id, text, or label exactly, or `/regex/` (`/regex/i` for case-insensitive); it prints the list once found, or exits 1 after `--timeout` seconds (default 60).
   - **Some content takes many seconds** (soil ID results, map tiles, sync). Wait for the specific element you need with `--wait-for` and a generous `--timeout`, not a fixed `sleep`.
   - `(no label)  [tap]` is usually an icon button without an `accessibilityLabel`; tap it by coordinates.
   - Elements often appear twice (the touchable and its text); either works.
