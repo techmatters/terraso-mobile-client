@@ -3,7 +3,7 @@
 #
 # Usage (from dev-client; arguments go to `maestro test`, and must include the flows to run):
 #   npm run e2e                                    # all flows in e2e/
-#   npm run e2e -- e2e/launch.yaml                 # one flow (includes status of each step of the flow)
+#   npm run e2e -- e2e/sign-in.yaml                # one flow (includes status of each step of the flow)
 #   npm run e2e -- --platform ios e2e/             # all flows on iOS simulator (or android)
 #   npm run e2e -- --device emulator-5554 e2e/     # pick a device when several are running
 set -euo pipefail

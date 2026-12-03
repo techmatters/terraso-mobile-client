@@ -1,6 +1,20 @@
-# Smoke test: the E2E test user can sign in and reach the Sites screen.
+# Smoke test: from a fresh install, the app shows the welcome screen, then the login screen with its sign-in buttons, and the E2E test user can sign in and reach the Sites screen.
 appId: org.terraso.landpks
 ---
-- runFlow: subflows/sign-in-as-test-user.yaml
+- runFlow: subflows/open-login-screen.yaml
+# The buttons replace an offline notice once the app confirms it's online, which can take a moment.
+- extendedWaitUntil:
+    visible:
+      id: login-google
+    timeout: 15000
+- assertVisible:
+    id: login-microsoft
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: login-apple
+- runFlow: subflows/use-sign-in-link.yaml
 - assertVisible:
     id: sites-screen

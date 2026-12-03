@@ -64,7 +64,7 @@ Treat the token like a password: don't paste it in chat, issues or commits. `npm
 3. From `dev-client`:
    ```sh
    npm run e2e                                  # all flows
-   npm run e2e -- e2e/launch.yaml               # one flow
+   npm run e2e -- e2e/sign-in.yaml              # one flow
    npm run e2e -- --platform ios e2e/           # only on the iOS simulator (or android)
    npm run e2e -- --device <id> e2e/            # a specific simulator/emulator
    ```
@@ -76,7 +76,7 @@ Treat the token like a password: don't paste it in chat, issues or commits. `npm
 **Reading the result:**
 
 - Running one flow shows each step: ✅ passed, ❌ failed, 🔲 not run. If every step stays 🔲, the run never started; the reason is in `maestro.log` in the debug folder Maestro prints at the end.
-- Running several flows (e.g. plain `npm run e2e`) shows only one line per flow, like `[Failed] launch (21s) (Assertion is false: ...)`. To see the steps of a failed flow, re-run it alone: `npm run e2e -- e2e/launch.yaml`.
+- Running several flows (e.g. plain `npm run e2e`) shows only one line per flow, like `[Failed] sign-in (28s) (Assertion is false: ...)`. To see the steps of a failed flow, re-run it alone: `npm run e2e -- e2e/sign-in.yaml`.
 
 `maestro studio` opens an interactive browser UI for inspecting elements and trying commands, which helps when writing a flow.
 
