@@ -1,0 +1,6 @@
+# Smoke test: the E2E test user can sign in and reach the Sites screen.
+appId: org.terraso.landpks
+---
+- runFlow: subflows/sign-in-as-test-user.yaml
+- assertVisible:
+    id: sites-screen

@@ -37,11 +37,26 @@ if [[ $# -eq 0 ]]; then
   set -- e2e/
 fi
 
+# E2E_ENABLED and E2E_REFRESH_TOKEN come from ~/secrets/terraso-mobile-client/.env (loaded by `npm run e2e`). Without them, only the flows that sign in fail, so warn rather than stop.
+if [[ "${E2E_ENABLED:-}" != "true" || -z "${E2E_REFRESH_TOKEN:-}" ]]; then
+  echo "Warning: flows that sign in will fail, because E2E_ENABLED=true and E2E_REFRESH_TOKEN aren't both set in ~/secrets/terraso-mobile-client/.env. See e2e/README.md." >&2
+fi
+# Maestro passes MAESTRO_-prefixed environment variables to flows, which keeps the token off the command line.
+export MAESTRO_E2E_REFRESH_TOKEN="${E2E_REFRESH_TOKEN:-}"
+
 export MAESTRO_CLI_NO_ANALYTICS=true
 export MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true
 export MAESTRO_DISABLE_UPDATE_CHECK=true
+run_started=$(mktemp)
+trap 'rm -f "$run_started"' EXIT
 status=0
 "$MAESTRO" test -e "DEV_BUNDLE_URL=http://localhost:$METRO_PORT" "$@" || status=$?
+
+# Maestro writes the sign-in link, token included, into its debug logs; blank it out so a debug folder is safe to share. perl reads the token from the environment, keeping it out of the process list.
+if [[ -n "$MAESTRO_E2E_REFRESH_TOKEN" && -d "$HOME/.maestro/tests" ]]; then
+  find "$HOME/.maestro/tests" -type f -newer "$run_started" \( -name '*.log' -o -name '*.json' \) -print0 |
+    xargs -0 perl -pi -e 's/\Q$ENV{MAESTRO_E2E_REFRESH_TOKEN}\E/[E2E_REFRESH_TOKEN]/g'
+fi
 # Maestro exits 2 when it rejects the arguments, most likely because options were passed without a flow.
 if [[ $status -eq 2 ]]; then
   echo >&2

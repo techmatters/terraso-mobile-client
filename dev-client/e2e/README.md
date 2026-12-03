@@ -2,7 +2,7 @@
 
 Smoke tests that drive the real app on an iOS simulator or Android emulator, using [Maestro](https://docs.maestro.dev). Each test is a YAML "flow" in this directory. The same flows run on both platforms.
 
-Status: early setup. Flows do not yet support sign-in and offline.
+Status: early setup. Flows run on dev builds only, and don't cover offline use yet.
 
 ## Install
 
@@ -35,6 +35,26 @@ Bump monthly, or along with the team's dependency updates. Maestro doesn't flag 
 2. In [scripts/install-maestro](../scripts/install-maestro), set `MAESTRO_VERSION` to the new version and `MAESTRO_SHA256` to the hash listed for `maestro.zip`.
 3. Run `npm run e2e`. It installs the new version, then runs the flows. If they pass, commit. Teammates get the new version on their next `npm run e2e`.
 
+### Set up sign-in
+
+LandPKS only offers Google, Microsoft and Apple sign-in, which block automated sign-ins. So flows sign in as a test user through a test-only link, `org.terraso.landpks://e2e-login?rtoken=<refresh token>`. The app trades the token for fresh ones the same way it does when a real user's session renews. The app ignores the link except in dev builds run with `E2E_ENABLED=true`, so store builds can't act on it.
+
+Once per developer:
+
+1. Get a refresh token for the E2E test user from the backend your dev build talks to (`TERRASO_BACKEND`). A token only works on the backend that made it, so switching backends means getting a new one.
+   - **Local backend:** from your terraso-backend checkout, run `make e2e-refresh-token`. It creates the test user if it doesn't exist, mints a new 1-year token, and prints the lines for step 2.
+   - **Staging:** in staging's Django admin, select the user `testuser-mobile-e2e@terraso.org` and run the action "Mint 1-year partner refresh token". Use this user rather than the web client's test user, so the two test suites don't change each other's data.
+
+   Unchecking "Active" on the user in Django admin revokes all its tokens.
+2. Add these lines to `~/secrets/terraso-mobile-client/.env`, replacing any existing ones:
+   ```sh
+   E2E_ENABLED=true
+   E2E_REFRESH_TOKEN=<the token>
+   ```
+3. Restart Metro: it reads `E2E_ENABLED` when it starts.
+
+Treat the token like a password: don't paste it in chat, issues or commits. `npm run e2e` keeps it out of the terminal and blanks it from Maestro's debug logs after each run.
+
 ## Run
 
 **Each flow wipes the LandPKS app's data on the device first** (you'll be signed out, and anything not yet synced is lost). Use a simulator or emulator you don't mind resetting.
@@ -51,7 +71,7 @@ Bump monthly, or along with the team's dependency updates. Maestro doesn't flag 
 
    If no device of the requested platform is running, Maestro waits and starts on the first one that boots rather than failing.
 
-[scripts/e2e](../scripts/e2e) checks that Metro is running and Maestro Studio isn't, points Android devices' port 8081 at Metro (`adb reverse`), and tells the flows Metro's address. They need it because clearing the app's data also makes the dev build forget where Metro is. Anything after `--` goes to `maestro test`. If you pass anything, also name the flows to run (a file, or `e2e/` for all); otherwise Maestro fails with `Missing required parameter: '<flowFiles>'`.
+[scripts/e2e](../scripts/e2e) loads `~/secrets/terraso-mobile-client/.env`, checks that Metro is running and Maestro Studio isn't, points Android devices' port 8081 at Metro (`adb reverse`), and tells the flows Metro's address. They need it because clearing the app's data also makes the dev build forget where Metro is. Anything after `--` goes to `maestro test`. If you pass anything, also name the flows to run (a file, or `e2e/` for all); otherwise Maestro fails with `Missing required parameter: '<flowFiles>'`.
 
 **Reading the result:**
 
@@ -70,6 +90,6 @@ Bump monthly, or along with the team's dependency updates. Maestro doesn't flag 
 
 - **Select elements by `testID`** (`id: login-screen`). Maestro matches React Native's `testID` on both platforms. If an element has no `testID`, add one in the app rather than matching on visible text: text changes with the device language and copy edits.
 - **Wait for elements, not time.** Use `assertVisible` or `extendedWaitUntil` for things that load; avoid fixed delays.
-- **Start every flow with `runFlow: subflows/start-fresh.yaml`**, or a subflow that runs it, so each flow passes on its own and in any order. Maestro doesn't reset the app between flows. Don't use `launchApp: {clearState: true}` instead: on a dev build it doesn't reconnect to Metro. Cleared state means the welcome screen shows first.
+- **Start every flow with `runFlow: subflows/start-fresh.yaml`**, or a subflow that runs it (for a signed-in user, `runFlow: subflows/sign-in-as-test-user.yaml`, which ends on the Sites screen), so each flow passes on its own and in any order. Maestro doesn't reset the app between flows. Don't use `launchApp: {clearState: true}` instead: on a dev build it doesn't reconnect to Metro. Cleared state means the welcome screen shows first.
 - **Keep the device language set to English.** `subflows/start-fresh.yaml` dismisses the Expo developer menu by its English text ("Continue", "Close"). That menu is Expo's, so we can't add `testID`s to it.
 - **Don't use Maestro Cloud** (`maestro cloud`, `maestro login`): it uploads the app build to Maestro's servers.

@@ -1,0 +1,54 @@
+# Starts fresh, then signs in as the E2E test user through the test-only sign-in link, ending on the Sites screen. Needs E2E_ENABLED and E2E_REFRESH_TOKEN; see e2e/README.md.
+appId: org.terraso.landpks
+---
+- assertTrue:
+    condition: ${typeof MAESTRO_E2E_REFRESH_TOKEN !== 'undefined' && !!MAESTRO_E2E_REFRESH_TOKEN}
+    label: E2E_REFRESH_TOKEN is set (see e2e/README.md)
+- runFlow: start-fresh.yaml
+- extendedWaitUntil:
+    visible:
+      id: welcome-screen
+    timeout: 90000
+- tapOn:
+    id: welcome-get-started
+- extendedWaitUntil:
+    visible:
+      id: login-screen
+    timeout: 15000
+# The label keeps the token out of the console output.
+- openLink:
+    link: org.terraso.landpks://e2e-login?rtoken=${MAESTRO_E2E_REFRESH_TOKEN}
+    label: Open the E2E sign-in link
+# After signing in, the Sites screen asks for location access, as it does for a new user; allow it as they would. Maestro can't see the app until the prompt is gone.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: com.android.permissioncontroller:id/permission_allow_foreground_only_button
+          timeout: 30000
+      - tapOn:
+          id: com.android.permissioncontroller:id/permission_allow_foreground_only_button
+# iOS's prompt buttons have no IDs, so this matches the English text. iOS first asks before opening our link in the app; optional in case a simulator stops asking.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: Open in .*LandPKS.*
+          timeout: 10000
+          optional: true
+      - runFlow:
+          when:
+            visible: Open in .*LandPKS.*
+          commands:
+            - tapOn: Open
+      - extendedWaitUntil:
+          visible: Allow While Using App
+          timeout: 30000
+      - tapOn: Allow While Using App
+- extendedWaitUntil:
+    visible:
+      id: sites-screen
+    timeout: 30000

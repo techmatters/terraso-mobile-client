@@ -27,4 +27,5 @@ If you hit a new problem and find a reliable fix that teammates are likely to hi
 - Before writing a selector, find the element's real `testID` in the source (`grep -rn 'testID="..."' src/`) or in the live UI (`maestro hierarchy`). Don't guess.
 - When an element needs a `testID`, add it in the app code as part of the same change, and say so in your recap.
 - Run each new or changed flow at least once on the device before calling it done, and report the result. If you could only run it on one platform, say which.
-- **Never sign in with the user's personal accounts.** Until test-user sign-in exists, flows stop at the login screen.
+- **Never sign in with the user's personal accounts.** Flows sign in only through `subflows/sign-in-as-test-user.yaml`.
+- **Never read, print or ask for `E2E_REFRESH_TOKEN`**, and don't read `~/secrets/**`. If sign-in fails, ask the user to check the setup in the README's "Set up sign-in" section.
