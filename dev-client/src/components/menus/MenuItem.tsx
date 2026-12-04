@@ -34,6 +34,12 @@ export type MenuItemProps = {
   icon?: IconName | React.ReactElement;
   chip?: React.ReactNode;
   selected?: boolean;
+  // Highlight the selected row with a filled background. Default true; set
+  // false where a trailing check alone marks the selection (avoids a redundant
+  // grey wash, e.g. the reference-colour picker).
+  selectedBackground?: boolean;
+  // Tighter vertical padding for compact lists.
+  dense?: boolean;
   disabled?: boolean;
   onPress?: PressableProps['onPress'];
 };
@@ -46,6 +52,8 @@ export const MenuItem = ({
   subLabel,
   chip,
   selected,
+  selectedBackground = true,
+  dense = false,
   disabled,
   onPress,
   children,
@@ -70,7 +78,11 @@ export const MenuItem = ({
         accessibilityState={{selected: selected, disabled: disabled}}
         accessibilityLabel={`${label} ${subLabel}`}>
         <View
-          style={[styles.container, selected ? styles.selected : styles.base]}>
+          style={[
+            styles.container,
+            dense && styles.containerDense,
+            selected && selectedBackground ? styles.selected : styles.base,
+          ]}>
           <View style={[styles.section, styles.iconSection]}>
             {typeof icon === 'string' ? (
               <Icon
@@ -123,6 +135,9 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     margin: 16,
+  },
+  containerDense: {
+    marginVertical: 8,
   },
   section: {
     alignSelf: 'center',

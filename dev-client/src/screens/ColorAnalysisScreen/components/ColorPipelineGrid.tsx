@@ -95,11 +95,15 @@ const ColumnView = ({
   column,
   onSelectColor,
   onSelectPhoto,
+  onSelectFinal,
 }: {
   column: PipelineColumn;
   onSelectColor?: () => void;
   // When provided, tapping the cropped-region image re-opens the crop for it.
   onSelectPhoto?: () => void;
+  // When provided, tapping the bottom (final) swatch fires this — used by the
+  // reference column so its "ref card" swatch opens the reference-card picker.
+  onSelectFinal?: () => void;
 }) => {
   const {t} = useTranslation();
   const photo = column.cropBase64 ? (
@@ -133,7 +137,11 @@ const ColumnView = ({
         onPress={onSelectColor}
       />
       <PipelineArrow label={t('colorCamera.info.correctionStep')} />
-      <Swatch color={column.finalCss} label={column.finalLabel} />
+      <Swatch
+        color={column.finalCss}
+        label={column.finalLabel}
+        onPress={onSelectFinal}
+      />
     </Column>
   );
 };
@@ -146,6 +154,9 @@ type Props = {
   onSelectColor?: (which: 'reference' | 'soil') => void;
   // When provided, tapping a column's cropped-region image re-opens the crop.
   onSelectPhoto?: (which: 'reference' | 'soil') => void;
+  // When provided, tapping the reference column's bottom "ref card" swatch
+  // fires this (opens the reference-card picker).
+  onSelectReferenceCard?: () => void;
   // When provided, a ⇄ control between the columns swaps reference and soil.
   onSwap?: () => void;
 };
@@ -161,6 +172,7 @@ export const ColorPipelineGrid = ({
   soil,
   onSelectColor,
   onSelectPhoto,
+  onSelectReferenceCard,
   onSwap,
 }: Props) => (
   <Row justifyContent="space-around" alignItems="flex-start">
@@ -168,6 +180,7 @@ export const ColorPipelineGrid = ({
       column={reference}
       onSelectColor={onSelectColor && (() => onSelectColor('reference'))}
       onSelectPhoto={onSelectPhoto && (() => onSelectPhoto('reference'))}
+      onSelectFinal={onSelectReferenceCard}
     />
     {onSwap && (
       <Pressable onPress={onSwap} style={styles.swap}>

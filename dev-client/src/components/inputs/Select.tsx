@@ -15,7 +15,7 @@
  * along with this program. If not, see https://www.gnu.org/licenses/.
  */
 
-import {useCallback, useMemo, useRef} from 'react';
+import {ReactElement, useCallback, useMemo, useRef} from 'react';
 import {Pressable, StyleSheet, ViewStyle} from 'react-native';
 
 import {Icon} from 'terraso-mobile-client/components/icons/Icon';
@@ -44,6 +44,14 @@ type SharedSelectProps<T, Nullable extends boolean> = {
   onValueChange: (value: NullableIf<T, Nullable>) => void;
   unselectedLabel?: string;
   renderValue: (_: T) => string;
+  // Optional leading element per option (e.g. a colour swatch). When set it
+  // fills the menu item's icon slot and the selected check moves to the right.
+  renderStartAdornment?: (_: T) => ReactElement;
+  // Tighter row spacing for the menu.
+  dense?: boolean;
+  // Highlight the selected row with a filled background (default true). Set
+  // false to mark selection with the trailing check alone.
+  selectedBackground?: boolean;
 };
 
 export type SelectMenuListProps<
@@ -69,6 +77,9 @@ export const SelectMenuList = <T, Nullable extends boolean>({
   onValueChange,
   unselectedLabel,
   renderValue,
+  renderStartAdornment,
+  dense,
+  selectedBackground,
   modalRef,
 }: SelectMenuListProps<T, Nullable>) => {
   const closeContainingModal = useCallback(
@@ -92,12 +103,23 @@ export const SelectMenuList = <T, Nullable extends boolean>({
         } else {
           key = itemLabel === undefined ? '' : itemLabel;
         }
+        // With a start adornment (e.g. a swatch) the leading icon slot is the
+        // adornment, so the selected check moves to the trailing chip slot.
+        const adornment =
+          option !== null ? renderStartAdornment?.(option) : undefined;
         return (
           <MenuItem
             key={key}
             label={itemLabel}
-            icon={selected ? 'check' : undefined}
+            icon={adornment ?? (selected ? 'check' : undefined)}
+            chip={
+              adornment && selected ? (
+                <Icon name="check" color="action.active" />
+              ) : undefined
+            }
             selected={selected}
+            selectedBackground={selectedBackground}
+            dense={dense}
             onPress={() => {
               onValueChange(option as T);
               closeContainingModal();
@@ -118,6 +140,9 @@ export const Select = <T, Nullable extends boolean>({
   label,
   unselectedLabel,
   renderValue,
+  renderStartAdornment,
+  dense,
+  selectedBackground,
   disabled = false,
   ...style
 }: SelectProps<T, Nullable>) => {
@@ -164,6 +189,9 @@ export const Select = <T, Nullable extends boolean>({
         onValueChange={onValueChange}
         unselectedLabel={unselectedLabel}
         renderValue={renderValue}
+        renderStartAdornment={renderStartAdornment}
+        dense={dense}
+        selectedBackground={selectedBackground}
         modalRef={ref}
       />
     </FormOverlaySheet>

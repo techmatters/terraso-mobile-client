@@ -17,8 +17,10 @@
 
 import {useCallback, useMemo} from 'react';
 import {useTranslation} from 'react-i18next';
+import {StyleSheet, View} from 'react-native';
 
 import {Select} from 'terraso-mobile-client/components/inputs/Select';
+import {linearToSrgb255} from 'terraso-mobile-client/model/color/colorDetection';
 import {
   listAvailableReferences,
   ReferenceColor,
@@ -31,6 +33,71 @@ import {useSelectedReference} from 'terraso-mobile-client/model/rawColor/referen
 // slots in without touching this component. Selection persists via
 // useSelectedReference (MMKV) — the dropdown remembers the last choice
 // across captures and app restarts.
+
+const referenceCss = (reference: ReferenceColor): string =>
+  `rgb(${linearToSrgb255(reference.expected.r)}, ${linearToSrgb255(
+    reference.expected.g,
+  )}, ${linearToSrgb255(reference.expected.b)})`;
+
+// The little colour square shown beside each reference option (its expected
+// linear colour, display-encoded). Exported so the tap-to-pick sheet renders
+// the identical swatch as the dropdown.
+export const ReferenceSwatch = ({reference}: {reference?: ReferenceColor}) => {
+  const swatchStyle = [
+    styles.swatch,
+    {backgroundColor: reference ? referenceCss(reference) : '#ccc'},
+  ];
+  return <View style={swatchStyle} />;
+};
+
+/**
+ * Shared Select/SelectMenuList config for the reference picker — options,
+ * current value, swatch adornment, and label formatting. Both the dropdown
+ * (this component's Select) and the tap-a-swatch sheet consume this so they
+ * present an identical menu and write the same sticky selection.
+ */
+export const useReferenceSelectProps = () => {
+  const {t} = useTranslation();
+  const references = useMemo(() => [...listAvailableReferences()], []);
+  const {reference, setReferenceId} = useSelectedReference();
+  const byId = useMemo(
+    () => new Map(references.map(r => [r.id, r] as const)),
+    [references],
+  );
+  const options = useMemo(() => references.map(r => r.id), [references]);
+
+  const renderValue = useCallback(
+    (id: string) => {
+      const ref = byId.get(id);
+      if (!ref) {
+        return id;
+      }
+      const suffix = ref.notRecommended
+        ? ` (${t('colorCamera.referencePicker.notRecommended')})`
+        : '';
+      return `${ref.label}${suffix}`;
+    },
+    [byId, t],
+  );
+
+  const renderStartAdornment = useCallback(
+    (id: string) => <ReferenceSwatch reference={byId.get(id)} />,
+    [byId],
+  );
+
+  return {
+    nullable: false as const,
+    options,
+    value: reference?.id ?? options[0] ?? '',
+    onValueChange: setReferenceId,
+    renderValue,
+    renderStartAdornment,
+    // The swatch + trailing check already mark the selection, so skip the grey
+    // selected-row wash; tighten the rows a bit too.
+    dense: true,
+    selectedBackground: false,
+  };
+};
 
 export type ReferenceColorPickerProps = {
   /** Shown above the dropdown. Defaults to the i18n label. */
@@ -47,48 +114,37 @@ export const ReferenceColorPicker = ({
   disabled,
 }: ReferenceColorPickerProps) => {
   const {t} = useTranslation();
-  const options = useMemo(() => [...listAvailableReferences()], []);
-  const {reference, setReferenceId} = useSelectedReference();
+  const selectProps = useReferenceSelectProps();
 
   const onValueChange = useCallback(
     (id: string) => {
-      setReferenceId(id);
-      const next = options.find(r => r.id === id);
-      if (next && onChange) {
-        onChange(next);
+      selectProps.onValueChange(id);
+      if (onChange) {
+        const next = listAvailableReferences().find(r => r.id === id);
+        if (next) {
+          onChange(next);
+        }
       }
     },
-    [options, onChange, setReferenceId],
+    [selectProps, onChange],
   );
-
-  // Format each option as "<label>" or "<label> (Not Recommended)". Keep the
-  // affordance inline rather than as a separate column — the dropdown's
-  // Select component has no secondary-text slot.
-  const renderValue = useCallback(
-    (id: string) => {
-      const ref = options.find(r => r.id === id);
-      if (!ref) {
-        return id;
-      }
-      const suffix = ref.notRecommended
-        ? ` (${t('colorCamera.referencePicker.notRecommended')})`
-        : '';
-      return `${ref.label}${suffix}`;
-    },
-    [options, t],
-  );
-
-  const resolvedLabel = label ?? t('colorCamera.referencePicker.label');
 
   return (
     <Select<string, false>
-      nullable={false}
-      label={resolvedLabel}
-      options={options.map(r => r.id)}
-      value={reference?.id ?? options[0]?.id ?? ''}
+      {...selectProps}
       onValueChange={onValueChange}
-      renderValue={renderValue}
+      label={label ?? t('colorCamera.referencePicker.label')}
       disabled={disabled}
     />
   );
 };
+
+const styles = StyleSheet.create({
+  swatch: {
+    width: 24,
+    height: 24,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: '#999',
+  },
+});

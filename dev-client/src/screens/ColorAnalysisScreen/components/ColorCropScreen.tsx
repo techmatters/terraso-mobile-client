@@ -17,7 +17,7 @@
 
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {LayoutChangeEvent} from 'react-native';
+import {LayoutChangeEvent, StyleSheet, View} from 'react-native';
 import {Gesture, GestureDetector} from 'react-native-gesture-handler';
 import Animated, {
   clamp,
@@ -71,7 +71,7 @@ type Dimensions = {width: number; height: number};
 // Live ROI-quality outline (mirrors the preview camera's green/red boxes): the
 // luma variance of the current crop region, thresholded. Below = uniform enough
 // (green); above = too much contrast / shadow in the region (red).
-const QUALITY_VARIANCE_THRESHOLD = 500;
+export const QUALITY_VARIANCE_THRESHOLD = 500;
 // Longest edge of the downscaled copy the variance is sampled from, and the
 // min interval between evaluations while dragging.
 const QUALITY_SAMPLE_DIM = 160;
@@ -316,25 +316,37 @@ export const ColorCropScreen = ({
     });
   }, [photo.uri, photo.width, photo.height, onCrop, crop]);
 
+  const outlineStyle = [
+    StyleSheet.absoluteFill,
+    styles.cropOutline,
+    {
+      borderStyle: quality === 'bad' ? ('dashed' as const) : ('solid' as const),
+      borderColor:
+        quality === 'ok'
+          ? '#22ee22'
+          : quality === 'bad'
+            ? '#ee2222'
+            : 'transparent',
+    },
+  ];
+
   return (
     <ScreenScaffold AppBar={<AppBar title={title} />}>
       <SafeScrollViewWithFab>
         <Column padding="md">
           <GestureDetector gesture={Gesture.Simultaneous(pan, pinch)}>
-            <Box
-              width="100%"
-              aspectRatio={1}
-              overflow="hidden"
-              borderWidth="3px"
-              borderColor={
-                quality === 'ok'
-                  ? '#22ee22'
-                  : quality === 'bad'
-                    ? '#ee2222'
-                    : 'transparent'
-              }
-              onLayout={onLayout}>
-              <Animated.Image source={photo} style={[animatedStyles]} />
+            <Box width="100%" aspectRatio={1} onLayout={onLayout}>
+              <View style={styles.cropClip}>
+                <Animated.Image source={photo} style={[animatedStyles]} />
+              </View>
+              {/* Quality outline as a SEPARATE overlay (not on the clipping
+                  box): RN renders a dashed border unreliably when it's on an
+                  overflow:hidden element whose animated child re-renders during
+                  the pinch/pan, so the dashes vanished on some edges. A plain
+                  static overlay draws the dashed red consistently. Dashed red
+                  doubles the signal for colour-blind users: "bad" = red AND
+                  dashed, "ok" = green AND solid. */}
+              <View pointerEvents="none" style={outlineStyle} />
             </Box>
           </GestureDetector>
           <Box height="md" />
@@ -351,3 +363,15 @@ export const ColorCropScreen = ({
     </ScreenScaffold>
   );
 };
+
+const styles = StyleSheet.create({
+  cropClip: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    overflow: 'hidden',
+  },
+  cropOutline: {borderWidth: 3},
+});

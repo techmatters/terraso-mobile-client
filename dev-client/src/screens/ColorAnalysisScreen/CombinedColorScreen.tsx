@@ -15,7 +15,7 @@
  * along with this program. If not, see https://www.gnu.org/licenses/.
  */
 
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {
   Image,
@@ -34,10 +34,16 @@ import {trackSoilObservation} from 'terraso-mobile-client/analytics/soilObservat
 import {ContainedButton} from 'terraso-mobile-client/components/buttons/ContainedButton';
 import {Fab} from 'terraso-mobile-client/components/buttons/Fab';
 import {
+  decodeBase64Jpg,
   ImagePicker,
   Photo,
 } from 'terraso-mobile-client/components/inputs/image/ImagePicker';
-import {ReferenceColorPicker} from 'terraso-mobile-client/components/inputs/ReferenceColorPicker';
+import {
+  ReferenceColorPicker,
+  useReferenceSelectProps,
+} from 'terraso-mobile-client/components/inputs/ReferenceColorPicker';
+import {SelectMenuList} from 'terraso-mobile-client/components/inputs/Select';
+import {ModalHandle} from 'terraso-mobile-client/components/modals/Modal';
 import {
   Box,
   Column,
@@ -45,6 +51,7 @@ import {
   Text,
 } from 'terraso-mobile-client/components/NativeBaseAdapters';
 import {SafeScrollViewWithFab} from 'terraso-mobile-client/components/safeview/SafeScrollViewWithFab';
+import {FormOverlaySheet} from 'terraso-mobile-client/components/sheets/FormOverlaySheet';
 import {munsellToRGB} from 'terraso-mobile-client/model/color/colorConversions';
 import {linearToSrgb255} from 'terraso-mobile-client/model/color/colorDetection';
 import {MunsellColor} from 'terraso-mobile-client/model/color/types';
@@ -57,6 +64,7 @@ import {AppBar} from 'terraso-mobile-client/navigation/components/AppBar';
 import {useNavigation} from 'terraso-mobile-client/navigation/hooks/useNavigation';
 import {
   ColorCropScreen,
+  QUALITY_VARIANCE_THRESHOLD,
   type CropResult,
 } from 'terraso-mobile-client/screens/ColorAnalysisScreen/components/ColorCropScreen';
 import {
@@ -82,6 +90,33 @@ const toRgb255 = (c: LinearRgb): Rgb255 => [
   linearToSrgb255(c.g),
   linearToSrgb255(c.b),
 ];
+
+// Luma variance of a decoded JPEG crop — the same uniformity metric the live
+// capture guide uses. High variance (a shadow edge or two materials inside the
+// ROI) reads as "bad"; below QUALITY_VARIANCE_THRESHOLD is "ok".
+const cropLumaVariance = (base64: string): number => {
+  const {data, width, height} = decodeBase64Jpg(base64);
+  const n = width * height;
+  if (n === 0) {
+    return 0;
+  }
+  let sum = 0;
+  let sumSq = 0;
+  for (let i = 0; i < n; i++) {
+    const o = i * 4;
+    const luma = 0.299 * data[o] + 0.587 * data[o + 1] + 0.114 * data[o + 2];
+    sum += luma;
+    sumSq += luma * luma;
+  }
+  const mean = sum / n;
+  return sumSq / n - mean * mean;
+};
+
+// Quality → outline colour + dash: good is green/solid, bad is red/dashed
+// (dashed doubles the signal for colour-blind users). Mirrors the capture
+// guide + crop screen.
+const QUALITY_GOOD_COLOR = '#22ee22';
+const QUALITY_BAD_COLOR = '#ee2222';
 
 // The crop screen's initial rect for a region. Derived from the fractional
 // displayRoi against the current photo — that's the authoritative ROI position
@@ -546,6 +581,7 @@ const CombinedReview = ({
   );
   const {reference: selectedRef} = useSelectedReference();
   const {measured, colorResult, loading, error} = useColorPipeline(overrides);
+  const refSheetRef = useRef<ModalHandle>(null);
 
   const displayColor: MunsellColor | undefined = colorResult
     ? 'result' in colorResult
@@ -665,8 +701,10 @@ const CombinedReview = ({
             soil={soilColumn}
             onSelectColor={onEdit}
             onSelectPhoto={onReCrop}
+            onSelectReferenceCard={() => refSheetRef.current?.onOpen()}
             onSwap={onSwap}
           />
+          <ReferenceCardSheet sheetRef={refSheetRef} />
 
           {loading && (
             <Text variant="body2" italic textAlign="center">
@@ -700,6 +738,24 @@ const CombinedReview = ({
   );
 };
 
+// Tap-to-pick alternative to the ReferenceColorPicker dropdown, opened by
+// tapping the "ref card" swatch in the pipeline grid. Uses the SAME standard
+// bottom sheet + menu (FormOverlaySheet + SelectMenuList with swatches) and the
+// SAME sticky-selection config as the dropdown, so the two look identical and
+// stay in sync.
+const ReferenceCardSheet = ({
+  sheetRef,
+}: {
+  sheetRef: React.RefObject<ModalHandle | null>;
+}) => {
+  const selectProps = useReferenceSelectProps();
+  return (
+    <FormOverlaySheet ref={sheetRef}>
+      <SelectMenuList<string, false> {...selectProps} modalRef={sheetRef} />
+    </FormOverlaySheet>
+  );
+};
+
 // Photo preview with the reference/soil crop rectangles overlaid. Percentage
 // positioned inside an aspect-correct box (prototype-grade; the classic home
 // screen does pixel-exact letterbox math).
@@ -718,6 +774,20 @@ const PhotoWithRois = ({
   const aspect =
     photo.width && photo.height ? photo.width / photo.height : 3 / 4;
   const boxStyle = [styles.photoBox, {aspectRatio: aspect}];
+
+  // Per-region quality outline (same metric/threshold as the capture guide):
+  // green/solid when the cropped region is uniform enough, red/dashed when it
+  // has too much contrast (shadow edge, two materials). Memoised per crop.
+  const refBad = useMemo(
+    () =>
+      cropLumaVariance(reference.photo.base64) >= QUALITY_VARIANCE_THRESHOLD,
+    [reference.photo.base64],
+  );
+  const soilBad = useMemo(
+    () => cropLumaVariance(soil.photo.base64) >= QUALITY_VARIANCE_THRESHOLD,
+    [soil.photo.base64],
+  );
+
   return (
     <Box
       width="100%"
@@ -728,7 +798,8 @@ const PhotoWithRois = ({
       {reference.displayRoi && (
         <RoiRect
           roi={reference.displayRoi}
-          color="#22ee22"
+          color={refBad ? QUALITY_BAD_COLOR : QUALITY_GOOD_COLOR}
+          dashed={refBad}
           label={t('soil.color.reference')}
           onPress={() => onReCrop('reference')}
         />
@@ -736,7 +807,8 @@ const PhotoWithRois = ({
       {soil.displayRoi && (
         <RoiRect
           roi={soil.displayRoi}
-          color="#ee6622"
+          color={soilBad ? QUALITY_BAD_COLOR : QUALITY_GOOD_COLOR}
+          dashed={soilBad}
           label={t('soil.color.soil')}
           onPress={() => onReCrop('soil')}
         />
@@ -750,11 +822,13 @@ const RoiRect = ({
   color,
   label,
   onPress,
+  dashed = false,
 }: {
   roi: {x: number; y: number; w: number; h: number};
   color: string;
   label: string;
   onPress: () => void;
+  dashed?: boolean;
 }) => {
   const rectStyle = [
     styles.roiRect,
@@ -764,6 +838,7 @@ const RoiRect = ({
       width: `${roi.w * 100}%` as const,
       height: `${roi.h * 100}%` as const,
       borderColor: color,
+      borderStyle: (dashed ? 'dashed' : 'solid') as 'dashed' | 'solid',
     },
   ];
   const labelStyle = [

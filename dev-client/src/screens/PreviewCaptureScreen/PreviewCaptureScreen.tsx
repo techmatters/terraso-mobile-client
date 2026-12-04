@@ -87,7 +87,10 @@ type Props = {
   forceRaw?: boolean;
 };
 
-const roiBoxStyle = (roi: Roi, color: string) => ({
+// Labels drawn next to each guide box, indexed to match [refRoi, sampleRoi].
+const GUIDE_LABELS = ['Reference', 'Soil'] as const;
+
+const roiBoxStyle = (roi: Roi, color: string, dashed: boolean) => ({
   position: 'absolute' as const,
   left: `${roi.x * 100}%` as `${number}%`,
   top: `${roi.y * 100}%` as `${number}%`,
@@ -95,6 +98,9 @@ const roiBoxStyle = (roi: Roi, color: string) => ({
   height: `${roi.h * 100}%` as `${number}%`,
   borderWidth: 3,
   borderColor: color,
+  // Dashed outline doubles the green/red quality signal for colour-blind
+  // users: a "bad" (red) box is always dashed, a "good"/neutral box solid.
+  borderStyle: (dashed ? 'dashed' : 'solid') as 'dashed' | 'solid',
 });
 
 // Default guide size for the combined (guide-controls) flow: one notch smaller
@@ -362,17 +368,24 @@ export const PreviewCaptureScreen = ({
           {showOverlay &&
             [refRoi, sampleRoi].map((roi, i) => {
               const stat = quality.find(s => s.roi === i);
+              const bad = !!stat && stat.variance >= 500;
               const color = stat
-                ? stat.variance < 500
-                  ? '#22ee22'
-                  : '#ee2222'
+                ? bad
+                  ? '#ee2222'
+                  : '#22ee22'
                 : 'rgba(255,255,255,0.5)';
+              // Label nested INSIDE the box and pinned with bottom:'100%' so it
+              // sits flush on the box's top edge — positioned relative to its
+              // own box, so it can never drift onto the other box.
               return (
                 <View
                   key={i}
                   pointerEvents="none"
-                  style={roiBoxStyle(roi, color)}
-                />
+                  style={roiBoxStyle(roi, color, bad)}>
+                  <View style={styles.guideLabel}>
+                    <Text style={styles.guideLabelText}>{GUIDE_LABELS[i]}</Text>
+                  </View>
+                </View>
               );
             })}
         </RawColorCamera>
@@ -470,4 +483,14 @@ const styles = StyleSheet.create({
   },
   guideButtonOff: {backgroundColor: 'rgba(200,60,60,0.7)'},
   guideText: {color: 'white', fontSize: 16, fontWeight: '600'},
+  guideLabel: {
+    position: 'absolute',
+    bottom: '100%',
+    left: 0,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 3,
+  },
+  guideLabelText: {color: '#fff', fontSize: 12, fontWeight: '600'},
 });

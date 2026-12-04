@@ -93,14 +93,11 @@ export type MeasuredRoi = {
  * `listAvailableReferences()` wrapper that concatenates custom entries from
  * MMKV into this list are the extension seams.
  */
+// Display order drives both the dropdown and the tap-to-pick sheet: most
+// recommended first (18% gray → WhiBal → printer paper), with the
+// least-neutral 3M Post-it last. The default selection still resolves to the
+// first non-notRecommended entry (the 18% gray card).
 export const BUILTIN_REFERENCES: readonly ReferenceColor[] = [
-  {
-    id: 'POST_IT_YELLOW',
-    label: '3M Post-it Yellow (canary)',
-    expected: {r: 0.9542, g: 0.887, b: 0.362},
-    source: 'builtin',
-    notRecommended: true,
-  },
   {
     id: 'GRAY_CARD_18PCT',
     label: '18% Neutral Gray Card',
@@ -118,6 +115,13 @@ export const BUILTIN_REFERENCES: readonly ReferenceColor[] = [
     label: 'White Printer Paper',
     expected: {r: 0.85, g: 0.85, b: 0.85},
     source: 'builtin',
+  },
+  {
+    id: 'POST_IT_YELLOW',
+    label: '3M Post-it Yellow (canary)',
+    expected: {r: 0.9542, g: 0.887, b: 0.362},
+    source: 'builtin',
+    notRecommended: true,
   },
 ];
 
