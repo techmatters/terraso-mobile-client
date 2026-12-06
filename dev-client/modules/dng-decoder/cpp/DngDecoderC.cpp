@@ -1,5 +1,6 @@
 #include "DngDecoderC.h"
 
+#include <algorithm>
 #include <cstring>
 #include <exception>
 #include <string>
@@ -236,6 +237,76 @@ bool dngDecoderDominantLinearRgb(const float* rgb, int32_t count,
   outRgb[1] = dom.g;
   outRgb[2] = dom.b;
   return true;
+}
+
+bool dngDecoderPaletteLinearRgb(const float* rgb, int32_t count,
+                                int32_t maxColors, double* outMeanR,
+                                double* outMeanG, double* outMeanB,
+                                double* outCount, int32_t* outN) {
+  if (!rgb || !outMeanR || !outMeanG || !outMeanB || !outCount || !outN ||
+      count <= 0 || maxColors <= 0) {
+    return false;
+  }
+  std::vector<dngdecoder::LinearRgbF> pixels;
+  pixels.reserve(static_cast<size_t>(count));
+  for (int32_t i = 0; i < count; ++i) {
+    pixels.push_back({static_cast<double>(rgb[i * 3]),
+                      static_cast<double>(rgb[i * 3 + 1]),
+                      static_cast<double>(rgb[i * 3 + 2])});
+  }
+  const std::vector<dngdecoder::PaletteEntry> palette =
+      dngdecoder::paletteLinearRgb(pixels, maxColors);
+  const int32_t n =
+      std::min<int32_t>(maxColors, static_cast<int32_t>(palette.size()));
+  for (int32_t i = 0; i < n; ++i) {
+    outMeanR[i] = palette[i].mean.r;
+    outMeanG[i] = palette[i].mean.g;
+    outMeanB[i] = palette[i].mean.b;
+    outCount[i] = static_cast<double>(palette[i].count);
+  }
+  *outN = n;
+  return true;
+}
+
+bool dngDecoderDecodeDngRoiHistogram(const char* path, const int32_t* roi,
+                                     int32_t maxColors, double* outMeanR,
+                                     double* outMeanG, double* outMeanB,
+                                     double* outCount, int32_t* outN,
+                                     const char** errorOut) {
+  if (!path || !roi || !outMeanR || !outMeanG || !outMeanB || !outCount ||
+      !outN || maxColors <= 0) {
+    if (errorOut) *errorOut = stashError("null argument");
+    return false;
+  }
+  try {
+    dngdecoder::ParsedDng parsed = dngdecoder::parseDng(path);
+    const dngdecoder::RoiPx r{
+        static_cast<uint32_t>(roi[0]), static_cast<uint32_t>(roi[1]),
+        static_cast<uint32_t>(roi[2]), static_cast<uint32_t>(roi[3])};
+    const std::vector<dngdecoder::LinearRgbF> pixels =
+        dngdecoder::decodeRoiPixels(parsed, r);
+    const std::vector<dngdecoder::PaletteEntry> palette =
+        dngdecoder::paletteLinearRgb(pixels, maxColors);
+    const int32_t n =
+        std::min<int32_t>(maxColors, static_cast<int32_t>(palette.size()));
+    for (int32_t i = 0; i < n; ++i) {
+      outMeanR[i] = palette[i].mean.r;
+      outMeanG[i] = palette[i].mean.g;
+      outMeanB[i] = palette[i].mean.b;
+      outCount[i] = static_cast<double>(palette[i].count);
+    }
+    *outN = n;
+    if (errorOut) *errorOut = nullptr;
+    return true;
+  } catch (const std::exception& e) {
+    if (errorOut) *errorOut = stashError(e.what());
+    return false;
+  } catch (...) {
+    if (errorOut)
+      *errorOut =
+          stashError("unknown exception in dngDecoderDecodeDngRoiHistogram");
+    return false;
+  }
 }
 
 }  // extern "C"

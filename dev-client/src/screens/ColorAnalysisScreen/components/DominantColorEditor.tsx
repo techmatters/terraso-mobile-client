@@ -17,14 +17,19 @@
 
 import {useEffect, useMemo, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {ActivityIndicator, Image, Pressable, StyleSheet} from 'react-native';
+import {
+  ActivityIndicator,
+  Dimensions,
+  Image,
+  Pressable,
+  StyleSheet,
+} from 'react-native';
 
 import {Buffer} from '@craftzdog/react-native-buffer';
 import {encode} from 'jpeg-js';
 
 import {Fab} from 'terraso-mobile-client/components/buttons/Fab';
 import {Icon} from 'terraso-mobile-client/components/icons/Icon';
-import {decodeBase64Jpg} from 'terraso-mobile-client/components/inputs/image/ImagePicker';
 import {
   Box,
   Column,
@@ -37,7 +42,6 @@ import {linearToSrgb255} from 'terraso-mobile-client/model/color/colorDetection'
 import {
   bucketDisplayRgb,
   defaultKept,
-  histogramFromImage,
   keptAverageLinear,
   maskRgba,
   type RoiHistogram,
@@ -72,9 +76,13 @@ const maskedDataUri = (
 
 type Props = {
   title: string;
-  // The ROI crop as a JPEG base64. (The DNG raw path swaps in native-computed
-  // buckets later; the shape consumed here is identical.)
-  sourceBase64: string;
+  // Produces the ROI's median-cut histogram. DNG uses the native full-res
+  // palette (fast); other formats decode + median-cut in JS. Either way the
+  // RoiHistogram shape consumed here is identical.
+  loadHistogram: () => Promise<RoiHistogram>;
+  // When provided, an edit badge on the preview jumps to the ROI crop editor so
+  // the user can re-select the region without leaving for the review screen.
+  onEditRoi?: () => void;
   onDone: (color: LinearRgb) => void;
 };
 
@@ -85,7 +93,12 @@ type Props = {
  * live, and the result swatch is the true linear mean of the kept pixels. OK
  * returns that colour as this ROI's measured colour.
  */
-export const DominantColorEditor = ({title, sourceBase64, onDone}: Props) => {
+export const DominantColorEditor = ({
+  title,
+  loadHistogram,
+  onEditRoi,
+  onDone,
+}: Props) => {
   const {t} = useTranslation();
   const [hist, setHist] = useState<RoiHistogram | null>(null);
   const [kept, setKept] = useState<Set<number>>(new Set());
@@ -93,26 +106,46 @@ export const DominantColorEditor = ({title, sourceBase64, onDone}: Props) => {
   useEffect(() => {
     let cancelled = false;
     const timer = setTimeout(() => {
-      try {
-        const decoded = decodeBase64Jpg(sourceBase64);
-        const h = histogramFromImage({
-          data: decoded.data,
-          width: decoded.width,
-          height: decoded.height,
-        });
-        if (!cancelled) {
+      const t0 = Date.now();
+      loadHistogram()
+        .then(h => {
+          if (cancelled) {
+            return;
+          }
+          // TEMP debug timing + full histogram dump. Remove once the perf +
+          // palette behaviour are settled. The buckets are the COMPLETE
+          // median-cut partition (every pixel is in exactly one), so counts
+          // sum to the pixel total and percentages to ~100 (±rounding). A dark
+          // crack/shadow that doesn't appear as its own bucket has been merged
+          // into the nearest bucket rather than dropped.
+          const total = h.buckets.reduce((s, b) => s + b.count, 0);
+          console.log(
+            `[histogramDebug] load=${Date.now() - t0}ms buckets=${h.buckets.length} ` +
+              `total=${total}px`,
+          );
+          h.buckets.forEach((b, i) => {
+            const [dr, dg, db] = bucketDisplayRgb(b);
+            const pct = total > 0 ? (100 * b.count) / total : 0;
+            console.log(
+              `[histogramDebug] #${i} rgb(${dr},${dg},${db}) ` +
+                `lin(${b.mean.r.toFixed(3)},${b.mean.g.toFixed(3)},${b.mean.b.toFixed(3)}) ` +
+                `count=${b.count} ${pct.toFixed(2)}%`,
+            );
+          });
           setHist(h);
           setKept(defaultKept(h.buckets));
-        }
-      } catch (err) {
-        console.warn('[dominantEditor] histogram failed', err);
-      }
+        })
+        .catch(err => {
+          if (!cancelled) {
+            console.warn('[dominantEditor] histogram failed', err);
+          }
+        });
     }, 0);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [sourceBase64]);
+  }, [loadHistogram]);
 
   const maskedUri = useMemo(
     () => (hist ? maskedDataUri(hist, kept) : undefined),
@@ -138,22 +171,56 @@ export const DominantColorEditor = ({title, sourceBase64, onDone}: Props) => {
   const maxCount = hist?.buckets[0]?.count ?? 1;
   const totalCount = hist ? hist.buckets.reduce((n, b) => n + b.count, 0) : 0;
 
+  // Row display order: the dominant bucket (#0) stays on top, the rest are
+  // ordered by how far their colour is from #0 (nearest first), so off-tones
+  // (cracks/shadow) sink to the bottom. This is purely presentational — the
+  // underlying bucket indices (kept-set, mask, kept-average) are unchanged.
+  const displayOrder = useMemo<number[]>(() => {
+    if (!hist) {
+      return [];
+    }
+    const buckets = hist.buckets;
+    if (buckets.length <= 1) {
+      return buckets.map((_, i) => i);
+    }
+    const [r0, g0, b0] = bucketDisplayRgb(buckets[0]);
+    const distFrom0 = (i: number): number => {
+      const [r1, g1, b1] = bucketDisplayRgb(buckets[i]);
+      return (r1 - r0) ** 2 + (g1 - g0) ** 2 + (b1 - b0) ** 2;
+    };
+    const rest = buckets.map((_, i) => i).slice(1);
+    rest.sort((a, b) => distFrom0(a) - distFrom0(b));
+    return [0, ...rest];
+  }, [hist]);
+
   return (
     <ScreenScaffold AppBar={<AppBar title={title} />}>
       <SafeScrollViewWithFab>
         {hist && resultLinear ? (
           <Column padding="md" space="md">
-            <Image
-              source={{uri: maskedUri}}
-              resizeMode="contain"
-              style={styles.preview}
-            />
+            <Box alignSelf="center" style={styles.previewBox}>
+              <Image
+                source={{uri: maskedUri}}
+                resizeMode="contain"
+                style={styles.previewImg}
+              />
+              {onEditRoi && (
+                <Pressable
+                  onPress={onEditRoi}
+                  style={styles.editBadge}
+                  hitSlop={8}
+                  accessibilityRole="button">
+                  <Icon name="edit" size={14} color="white" />
+                </Pressable>
+              )}
+            </Box>
 
             <Heading variant="h6" bold>
               {t('colorCamera.editor.colors')}
             </Heading>
             <Column space="sm">
-              {hist.buckets.map((bk, i) => {
+              {displayOrder.map(i => {
+                const bk = hist.buckets[i];
                 const on = kept.has(i);
                 return (
                   <Pressable key={i} onPress={() => toggle(i)}>
@@ -205,10 +272,26 @@ export const DominantColorEditor = ({title, sourceBase64, onDone}: Props) => {
   );
 };
 
+// Definite square so the (square) ROI preview fills it exactly — keeps the edit
+// badge pinned to the real image corner (percentage + aspectRatio sizing left
+// the badge floating in the letterbox).
+const PREVIEW_SIZE = Math.min(Dimensions.get('window').width - 48, 320);
+
 const styles = StyleSheet.create({
-  preview: {
+  previewBox: {
+    width: PREVIEW_SIZE,
+    height: PREVIEW_SIZE,
+  },
+  previewImg: {
     width: '100%',
-    aspectRatio: 1,
-    maxHeight: 280,
+    height: '100%',
+  },
+  editBadge: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    borderRadius: 999,
+    padding: 5,
   },
 });

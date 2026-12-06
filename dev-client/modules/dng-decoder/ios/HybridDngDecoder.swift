@@ -199,16 +199,55 @@ class HybridDngDecoder: HybridDngDecoderSpec {
     return results
   }
 
+  // Full median-cut palette of one ROI for the editor histogram. Same
+  // CIRAWFilter → crop → render path as decodeDngRoisReduced, but returns every
+  // cluster (centroid + pixel count) instead of just the dominant.
+  func decodeDngRoiHistogram(
+    dngPath: String, roi: Roi, paletteSize: Double
+  ) throws -> [HistogramBucket] {
+    let url = URL(fileURLWithPath: stripFileScheme(dngPath))
+    guard let rawFilter = CIRAWFilter(imageURL: url) else {
+      throw RuntimeError.error(
+        withMessage: "CIRAWFilter could not open DNG at \(url.path)")
+    }
+    configureRawFilter(rawFilter, url: url, tag: "decodeDngRoiHistogram")
+    guard let ciImage = rawFilter.outputImage else {
+      throw RuntimeError.error(withMessage: "CIRAWFilter produced no outputImage")
+    }
+    let extent = ciImage.extent
+    guard let linearSpace = CGColorSpace(name: CGColorSpace.linearSRGB) else {
+      throw RuntimeError.error(withMessage: "linearSRGB color space unavailable")
+    }
+    let context = CIContext(options: [
+      .workingColorSpace: linearSpace,
+      .outputColorSpace: linearSpace,
+    ])
+    // ROI top-left origin → CoreImage bottom-left origin (same as the reduced
+    // decoder).
+    let cropRect = CGRect(
+      x: extent.minX + CGFloat(roi.x),
+      y: extent.maxY - CGFloat(roi.y + roi.h),
+      width: CGFloat(roi.w),
+      height: CGFloat(roi.h))
+    let cropped = ciImage.cropped(to: cropRect)
+    return try palette(
+      of: cropped, context: context, linearSpace: linearSpace,
+      maxColors: Int(paletteSize))
+  }
+
   // Render a cropped ROI to a CPU-side linear-sRGB float buffer and run the
   // shared C++ median-cut (dngDecoderDominantLinearRgb), so iOS returns the
   // same "dominant" as the Android C++ path and the JPEG dominantColor. The
-  // ROI is downscaled so its longest side is <= maxSide to bound memory/CPU;
-  // median-cut bins into a 32³ histogram, so modest downsampling doesn't move
-  // the dominant.
+  // ROI is downscaled so its longest side is <= maxSide to bound memory/CPU.
+  // The C++ median-cut is O(pixels) over a 32³ histogram, so this runs full-res
+  // in a few ms even for multi-megapixel ROIs — the cap is only a guard against
+  // pathologically large crops (full sensor). Measuring every pixel keeps
+  // minority off-tones (flecks/shadow) present in the histogram rather than
+  // pre-averaged away by a downscale.
   private func dominantColor(
     of cropped: CIImage, context: CIContext, linearSpace: CGColorSpace
   ) throws -> LinearRgb {
-    let maxSide: CGFloat = 256
+    let maxSide: CGFloat = 4096
     let longSide = max(cropped.extent.width, cropped.extent.height)
     let scale = longSide > maxSide ? maxSide / longSide : 1.0
     let image =
@@ -242,6 +281,65 @@ class HybridDngDecoder: HybridDngDecoderSpec {
       throw RuntimeError.error(withMessage: "dominantLinearRgb returned false")
     }
     return LinearRgb(r: clamp01(out[0]), g: clamp01(out[1]), b: clamp01(out[2]))
+  }
+
+  // Palette sibling of dominantColor: render the cropped ROI to a linear float
+  // buffer (same downscale guard) and run the C++ median-cut returning up to
+  // `maxColors` clusters (centroid + pixel count), sorted most-common first.
+  private func palette(
+    of cropped: CIImage, context: CIContext, linearSpace: CGColorSpace,
+    maxColors: Int
+  ) throws -> [HistogramBucket] {
+    let maxSide: CGFloat = 4096
+    let longSide = max(cropped.extent.width, cropped.extent.height)
+    let scale = longSide > maxSide ? maxSide / longSide : 1.0
+    let image =
+      scale < 1.0
+      ? cropped.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+      : cropped
+    let rect = image.extent
+    let w = Int(rect.width.rounded())
+    let h = Int(rect.height.rounded())
+    guard w > 0, h > 0 else {
+      throw RuntimeError.error(withMessage: "degenerate ROI for histogram")
+    }
+
+    var rgba = [Float](repeating: 0, count: w * h * 4)
+    context.render(
+      image, toBitmap: &rgba,
+      rowBytes: w * 4 * MemoryLayout<Float>.size,
+      bounds: rect,
+      format: .RGBAf, colorSpace: linearSpace)
+
+    var rgb = [Float](repeating: 0, count: w * h * 3)
+    for i in 0..<(w * h) {
+      rgb[i * 3] = rgba[i * 4]
+      rgb[i * 3 + 1] = rgba[i * 4 + 1]
+      rgb[i * 3 + 2] = rgba[i * 4 + 2]
+    }
+
+    let k = max(1, maxColors)
+    var outR = [Double](repeating: 0, count: k)
+    var outG = [Double](repeating: 0, count: k)
+    var outB = [Double](repeating: 0, count: k)
+    var outCount = [Double](repeating: 0, count: k)
+    var n: Int32 = 0
+    guard
+      dngDecoderPaletteLinearRgb(
+        rgb, Int32(w * h), Int32(k), &outR, &outG, &outB, &outCount, &n)
+    else {
+      throw RuntimeError.error(withMessage: "paletteLinearRgb returned false")
+    }
+    var buckets: [HistogramBucket] = []
+    buckets.reserveCapacity(Int(n))
+    for i in 0..<Int(n) {
+      buckets.append(
+        HistogramBucket(
+          mean: LinearRgb(
+            r: clamp01(outR[i]), g: clamp01(outG[i]), b: clamp01(outB[i])),
+          count: outCount[i]))
+    }
+    return buckets
   }
 
   func renderPreview(dngPath: String, maxDim: Double) throws -> PreviewImage {

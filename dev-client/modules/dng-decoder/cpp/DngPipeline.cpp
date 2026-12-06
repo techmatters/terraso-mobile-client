@@ -349,6 +349,40 @@ std::array<double, 3> readSensorPixel(const ParsedDng& dng,
 
 }  // namespace
 
+std::vector<LinearRgbF> decodeRoiPixels(const ParsedDng& dng,
+                                       const RoiPx& roiIn) {
+  if (roiIn.w == 0 || roiIn.h == 0) {
+    throw std::runtime_error("DNG pipeline: empty ROI");
+  }
+  const RoiPx roi = rotateRoiToSensor(roiIn, dng.orientation, dng.cropRect);
+  if (roi.x + roi.w > dng.width || roi.y + roi.h > dng.height) {
+    throw std::runtime_error("DNG pipeline: ROI out of image bounds");
+  }
+  // Subsample so the longest side is <= kMaxSide pixels, bounding memory/CPU.
+  // The median-cut's 32³ histogram is insensitive to modest downsampling and
+  // the sensor itself is finite-res, so this doesn't move the palette — it
+  // matches the iOS CIRAWFilter path's 4096 cap.
+  constexpr uint32_t kMaxSide = 4096;
+  const uint32_t longSide = std::max(roi.w, roi.h);
+  const uint32_t stride =
+      longSide > kMaxSide ? (longSide + kMaxSide - 1) / kMaxSide : 1;
+  std::vector<LinearRgbF> pixels;
+  pixels.reserve(size_t((roi.w + stride - 1) / stride) *
+                 ((roi.h + stride - 1) / stride));
+  for (uint32_t j = 0; j < roi.h; j += stride) {
+    for (uint32_t i = 0; i < roi.w; i += stride) {
+      const auto s = readSensorPixel(dng, roi.x + i, roi.y + j);
+      const std::array<double, 3> linRaw = sensorToLinearSrgbUnclamped(dng, s);
+      pixels.push_back({
+          std::clamp(linRaw[0], 0.0, 1.0),
+          std::clamp(linRaw[1], 0.0, 1.0),
+          std::clamp(linRaw[2], 0.0, 1.0),
+      });
+    }
+  }
+  return pixels;
+}
+
 RoiReduced decodeRoiReduced(const ParsedDng& dng, const RoiPx& roiIn,
                             std::vector<int>* histogramOut) {
   if (roiIn.w == 0 || roiIn.h == 0) {

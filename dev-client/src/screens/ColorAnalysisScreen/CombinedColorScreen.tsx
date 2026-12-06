@@ -26,10 +26,6 @@ import {
 } from 'react-native';
 import Share from 'react-native-share';
 
-import {ActionCrop, manipulateAsync, SaveFormat} from 'expo-image-manipulator';
-
-import {DngDecoderHybrid} from 'dng-decoder';
-
 import {trackSoilObservation} from 'terraso-mobile-client/analytics/soilObservationTracking';
 import {ContainedButton} from 'terraso-mobile-client/components/buttons/ContainedButton';
 import {Fab} from 'terraso-mobile-client/components/buttons/Fab';
@@ -54,6 +50,14 @@ import {SafeScrollViewWithFab} from 'terraso-mobile-client/components/safeview/S
 import {FormOverlaySheet} from 'terraso-mobile-client/components/sheets/FormOverlaySheet';
 import {munsellToRGB} from 'terraso-mobile-client/model/color/colorConversions';
 import {linearToSrgb255} from 'terraso-mobile-client/model/color/colorDetection';
+import {histogramFromDng} from 'terraso-mobile-client/model/color/dngColorAnalysis';
+import {
+  DEFAULT_PALETTE_SIZE,
+  histogramFromImage,
+  histogramFromNativeBuckets,
+  type RoiHistogram,
+} from 'terraso-mobile-client/model/color/dominantHistogram';
+import {regionFullResCropBase64} from 'terraso-mobile-client/model/color/regionMeasurement';
 import {MunsellColor} from 'terraso-mobile-client/model/color/types';
 import {useSelectedReference} from 'terraso-mobile-client/model/rawColor/referenceColorSelection';
 import type {SoilImageFile} from 'terraso-mobile-client/model/rawColor/soilImageQueue';
@@ -95,6 +99,7 @@ const toRgb255 = (c: LinearRgb): Rgb255 => [
 // capture guide uses. High variance (a shadow edge or two materials inside the
 // ROI) reads as "bad"; below QUALITY_VARIANCE_THRESHOLD is "ok".
 const cropLumaVariance = (base64: string): number => {
+  const t0 = Date.now();
   const {data, width, height} = decodeBase64Jpg(base64);
   const n = width * height;
   if (n === 0) {
@@ -109,6 +114,10 @@ const cropLumaVariance = (base64: string): number => {
     sumSq += luma * luma;
   }
   const mean = sum / n;
+  // TEMP debug timing. Remove once the perf questions are settled.
+  console.log(
+    `[colorPerf] quality variance: ${width}x${height} ${Date.now() - t0}ms`,
+  );
   return sumSq / n - mean * mean;
 };
 
@@ -135,34 +144,6 @@ const cropForRegion = (
     };
   }
   return region?.crop;
-};
-
-// Raw-decoded crop of a DNG region, as a JPEG base64. renderPreview runs the
-// native raw pipeline (demosaic / white-balance / colour-matrix → sRGB) rather
-// than the camera's ISP preview, so the histogram editor works from real sensor
-// colour. Crop by the fractional displayRoi against the (oriented) preview.
-const rawRoiCropBase64 = async (
-  dngUri: string,
-  roi: {x: number; y: number; w: number; h: number},
-): Promise<string> => {
-  const preview = await DngDecoderHybrid.renderPreview(dngUri, 1024);
-  const crop: ActionCrop = {
-    crop: {
-      originX: Math.round(roi.x * preview.width),
-      originY: Math.round(roi.y * preview.height),
-      width: Math.round(roi.w * preview.width),
-      height: Math.round(roi.h * preview.height),
-    },
-  };
-  const out = await manipulateAsync(preview.uri, [crop], {
-    base64: true,
-    compress: 1.0,
-    format: SaveFormat.JPEG,
-  });
-  if (!out.base64) {
-    throw new Error('rawRoiCropBase64: manipulateAsync returned no base64');
-  }
-  return out.base64;
 };
 
 // Shares the captured image(s) — the JPEG plus the companion DNG when present.
@@ -244,7 +225,12 @@ export const CombinedColorScreen = ({
   const [overrides, setOverrides] = useState<Overrides>({});
   // The crop base64 fed to the dominant-colour editor. For a DNG it's the
   // raw-decoded ROI (not the ISP crop); for other formats it's the stored crop.
-  const [editSource, setEditSource] = useState<string | null>(null);
+  const [editLoad, setEditLoad] = useState<
+    (() => Promise<RoiHistogram>) | null
+  >(null);
+  // True while a crop was launched FROM the histogram editor (via its edit
+  // badge) — on crop completion we return to the editor rather than the review.
+  const [recropFromEditor, setRecropFromEditor] = useState(false);
   // If we arrive with a photo but no regions (e.g. the guide camera with the
   // guide off), jump straight into the crop flow.
   const [mode, setMode] = useState<Mode>(() =>
@@ -276,50 +262,103 @@ export const CombinedColorScreen = ({
     setMode('crop-ref');
   }, []);
 
+  // Open the dominant-colour editor for an explicit region. Builds its histogram
+  // LOADER (invoked by the editor, with a spinner) rather than the pixels
+  // directly:
+  //   - DNG → native full-res median-cut palette (fast); the mask uses the
+  //     decoded display thumbnail.
+  //   - other formats → full-res crop + JS median-cut.
+  // No displayRoi (legacy) → JS histogram on the stored thumbnail. Takes the
+  // region explicitly so a just-finished re-crop can re-open with its fresh ROI
+  // (state hasn't settled yet).
+  const openEditorFor = useCallback(
+    (which: Which, region: CropResult) => {
+      if (!photo) {
+        return;
+      }
+      const roi = region.displayRoi;
+      const thumbBase64 = region.photo.base64;
+      const jpegHistogram = (base64: string): RoiHistogram => {
+        const d = decodeBase64Jpg(base64);
+        return histogramFromImage({
+          data: d.data,
+          width: d.width,
+          height: d.height,
+        });
+      };
+      const loader: () => Promise<RoiHistogram> =
+        dngUri && roi
+          ? async () =>
+              histogramFromNativeBuckets(
+                await histogramFromDng({
+                  dngUri,
+                  roi,
+                  paletteSize: DEFAULT_PALETTE_SIZE,
+                }),
+                decodeBase64Jpg(thumbBase64),
+              )
+          : roi
+            ? async () =>
+                jpegHistogram(
+                  await regionFullResCropBase64(
+                    {uri: photo.uri, width: photo.width, height: photo.height},
+                    roi,
+                  ),
+                )
+            : async () => jpegHistogram(thumbBase64);
+      // Store the loader itself (useState treats a bare function as an updater,
+      // so wrap it).
+      setEditLoad(() => loader);
+      setMode(which === 'reference' ? 'edit-ref' : 'edit-soil');
+    },
+    [dngUri, photo],
+  );
+
+  const openEditor = useCallback(
+    (which: Which) => {
+      const region = which === 'reference' ? reference : soil;
+      if (region) {
+        openEditorFor(which, region);
+      }
+    },
+    [reference, soil, openEditorFor],
+  );
+
+  // Re-crop launched from the review screen (not the editor).
+  const onReCrop = useCallback((which: Which) => {
+    setRecropFromEditor(false);
+    setMode(which === 'reference' ? 'crop-ref' : 'crop-soil');
+  }, []);
+
   const onCropRef = useCallback(
     (crop: CropResult) => {
       setReference(crop);
-      setMode(soil ? 'review' : 'crop-soil');
+      if (recropFromEditor) {
+        setRecropFromEditor(false);
+        openEditorFor('reference', crop);
+      } else {
+        setMode(soil ? 'review' : 'crop-soil');
+      }
     },
-    [soil],
+    [soil, recropFromEditor, openEditorFor],
   );
   const onCropSoil = useCallback(
     (crop: CropResult) => {
       setSoil(crop);
-      setMode(reference ? 'review' : 'crop-ref');
+      if (recropFromEditor) {
+        setRecropFromEditor(false);
+        openEditorFor('soil', crop);
+      } else {
+        setMode(reference ? 'review' : 'crop-ref');
+      }
     },
-    [reference],
+    [reference, recropFromEditor, openEditorFor],
   );
 
   const onEditDone = useCallback((which: Which, color: LinearRgb) => {
     setOverrides(o => ({...o, [which]: color}));
     setMode('review');
   }, []);
-
-  // Open the dominant-colour editor for a region, preparing its source pixels
-  // first: raw-decoded for a DNG, the stored crop otherwise.
-  const openEditor = useCallback(
-    async (which: Which) => {
-      const region = which === 'reference' ? reference : soil;
-      if (!region) {
-        return;
-      }
-      let src = region.photo.base64;
-      if (dngUri && region.displayRoi) {
-        try {
-          src = await rawRoiCropBase64(dngUri, region.displayRoi);
-        } catch (err) {
-          console.warn(
-            '[combinedColor] raw ROI crop failed, using display',
-            err,
-          );
-        }
-      }
-      setEditSource(src);
-      setMode(which === 'reference' ? 'edit-ref' : 'edit-soil');
-    },
-    [reference, soil, dngUri],
-  );
 
   // While editing a colour (a full-screen takeover rendered inside this screen,
   // not a pushed route), intercept back/gesture/hardware-back so it returns to
@@ -399,22 +438,30 @@ export const CombinedColorScreen = ({
       />
     );
   }
-  if (photo && mode === 'edit-ref' && reference) {
+  if (photo && mode === 'edit-ref' && reference && editLoad) {
     return (
       <DominantColorEditor
         key="edit-ref"
         title={t('soil.color.reference')}
-        sourceBase64={editSource ?? reference.photo.base64}
+        loadHistogram={editLoad}
+        onEditRoi={() => {
+          setRecropFromEditor(true);
+          setMode('crop-ref');
+        }}
         onDone={c => onEditDone('reference', c)}
       />
     );
   }
-  if (photo && mode === 'edit-soil' && soil) {
+  if (photo && mode === 'edit-soil' && soil && editLoad) {
     return (
       <DominantColorEditor
         key="edit-soil"
         title={t('soil.color.soil')}
-        sourceBase64={editSource ?? soil.photo.base64}
+        loadHistogram={editLoad}
+        onEditRoi={() => {
+          setRecropFromEditor(true);
+          setMode('crop-soil');
+        }}
         onDone={c => onEditDone('soil', c)}
       />
     );
@@ -533,9 +580,7 @@ export const CombinedColorScreen = ({
           fromCamera ? <ShareButton photo={photo} dngUri={dngUri} /> : null
         }
         onEdit={openEditor}
-        onReCrop={which =>
-          setMode(which === 'reference' ? 'crop-ref' : 'crop-soil')
-        }
+        onReCrop={onReCrop}
         onSwap={onSwap}
       />
     </ColorAnalysisContext.Provider>
@@ -777,16 +822,31 @@ const PhotoWithRois = ({
 
   // Per-region quality outline (same metric/threshold as the capture guide):
   // green/solid when the cropped region is uniform enough, red/dashed when it
-  // has too much contrast (shadow edge, two materials). Memoised per crop.
-  const refBad = useMemo(
-    () =>
-      cropLumaVariance(reference.photo.base64) >= QUALITY_VARIANCE_THRESHOLD,
-    [reference.photo.base64],
+  // has too much contrast (shadow edge, two materials). Computed AFTER paint
+  // (jpeg-js decode of each thumbnail is ~100ms — doing it synchronously in
+  // render blocked the review screen); the outline defaults to "good" and
+  // updates a moment later.
+  const [quality, setQuality] = useState<{ref: boolean; soil: boolean} | null>(
+    null,
   );
-  const soilBad = useMemo(
-    () => cropLumaVariance(soil.photo.base64) >= QUALITY_VARIANCE_THRESHOLD,
-    [soil.photo.base64],
-  );
+  const refB64 = reference.photo.base64;
+  const soilB64 = soil.photo.base64;
+  useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      const ref = cropLumaVariance(refB64) >= QUALITY_VARIANCE_THRESHOLD;
+      const soilBad2 = cropLumaVariance(soilB64) >= QUALITY_VARIANCE_THRESHOLD;
+      if (!cancelled) {
+        setQuality({ref, soil: soilBad2});
+      }
+    }, 0);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [refB64, soilB64]);
+  const refBad = quality?.ref ?? false;
+  const soilBad = quality?.soil ?? false;
 
   return (
     <Box

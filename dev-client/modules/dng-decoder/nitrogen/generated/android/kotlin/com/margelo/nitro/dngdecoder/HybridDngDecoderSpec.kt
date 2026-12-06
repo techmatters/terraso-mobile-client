@@ -42,6 +42,10 @@ abstract class HybridDngDecoderSpec: HybridObject() {
   
   @DoNotStrip
   @Keep
+  abstract fun decodeDngRoiHistogram(dngPath: String, roi: Roi, paletteSize: Double): Array<HistogramBucket>
+  
+  @DoNotStrip
+  @Keep
   abstract fun renderPreview(dngPath: String, maxDim: Double): PreviewImage
   
   @DoNotStrip

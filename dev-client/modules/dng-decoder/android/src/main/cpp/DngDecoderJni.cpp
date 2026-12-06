@@ -106,6 +106,40 @@ Java_com_margelo_nitro_dngdecoder_HybridDngDecoder_nativeDecodeRoisReduced(
   return JNI_TRUE;
 }
 
+// Full median-cut palette of a single ROI for the editor histogram. Writes up
+// to maxColors buckets (linear centroid + pixel count) into the parallel arrays
+// and the actual bucket count into joutN[0].
+JNIEXPORT jboolean JNICALL
+Java_com_margelo_nitro_dngdecoder_HybridDngDecoder_nativeDecodeDngRoiHistogram(
+    JNIEnv* env, jobject /*thiz*/, jstring jpath, jintArray jroi,
+    jint jmaxColors, jdoubleArray joutMeanR, jdoubleArray joutMeanG,
+    jdoubleArray joutMeanB, jdoubleArray joutCount, jintArray joutN,
+    jobjectArray jerr) {
+  const char* cpath = env->GetStringUTFChars(jpath, nullptr);
+  jint roi[4] = {0, 0, 0, 0};
+  env->GetIntArrayRegion(jroi, 0, 4, roi);
+  const int32_t maxColors = jmaxColors;
+  std::vector<double> mR(maxColors), mG(maxColors), mB(maxColors);
+  std::vector<double> cnt(maxColors);
+  int32_t n = 0;
+  const char* errPtr = nullptr;
+  const bool ok = dngDecoderDecodeDngRoiHistogram(
+      cpath, reinterpret_cast<const int32_t*>(roi), maxColors, mR.data(),
+      mG.data(), mB.data(), cnt.data(), &n, &errPtr);
+  env->ReleaseStringUTFChars(jpath, cpath);
+  if (!ok) {
+    setErrorSlot(env, jerr, errPtr);
+    return JNI_FALSE;
+  }
+  env->SetDoubleArrayRegion(joutMeanR, 0, n, mR.data());
+  env->SetDoubleArrayRegion(joutMeanG, 0, n, mG.data());
+  env->SetDoubleArrayRegion(joutMeanB, 0, n, mB.data());
+  env->SetDoubleArrayRegion(joutCount, 0, n, cnt.data());
+  jint nOut[1] = {n};
+  env->SetIntArrayRegion(joutN, 0, 1, nOut);
+  return JNI_TRUE;
+}
+
 // Kotlin signature (see HybridDngDecoder.kt):
 //   nativeRenderPreview(path: String, maxDim: Int, dims: IntArray[2], err)
 //     : IntArray?

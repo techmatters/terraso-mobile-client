@@ -21,6 +21,8 @@ namespace margelo::nitro::dngdecoder { struct LinearRgb; }
 namespace margelo::nitro::dngdecoder { struct Roi; }
 // Forward declaration of `LinearRgbReduced` to properly resolve imports.
 namespace margelo::nitro::dngdecoder { struct LinearRgbReduced; }
+// Forward declaration of `HistogramBucket` to properly resolve imports.
+namespace margelo::nitro::dngdecoder { struct HistogramBucket; }
 // Forward declaration of `PreviewImage` to properly resolve imports.
 namespace margelo::nitro::dngdecoder { struct PreviewImage; }
 // Forward declaration of `PreviewGrayscale` to properly resolve imports.
@@ -34,6 +36,7 @@ namespace margelo::nitro::dngdecoder { struct PreviewRgb; }
 #include <vector>
 #include "Roi.hpp"
 #include "LinearRgbReduced.hpp"
+#include "HistogramBucket.hpp"
 #include "PreviewImage.hpp"
 #include "PreviewGrayscale.hpp"
 #include "PreviewRgb.hpp"
@@ -72,6 +75,7 @@ namespace margelo::nitro::dngdecoder {
       virtual DngMetadata readMetadata(const std::string& dngPath) = 0;
       virtual std::vector<LinearRgb> decodeDngRois(const std::string& dngPath, const std::vector<Roi>& rois) = 0;
       virtual std::vector<LinearRgbReduced> decodeDngRoisReduced(const std::string& dngPath, const std::vector<Roi>& rois) = 0;
+      virtual std::vector<HistogramBucket> decodeDngRoiHistogram(const std::string& dngPath, const Roi& roi, double paletteSize) = 0;
       virtual PreviewImage renderPreview(const std::string& dngPath, double maxDim) = 0;
       virtual PreviewGrayscale readPreviewGrayscale(const std::string& dngPath, double maxDim) = 0;
       virtual PreviewRgb readPreviewRgb(const std::string& dngPath, double maxDim) = 0;

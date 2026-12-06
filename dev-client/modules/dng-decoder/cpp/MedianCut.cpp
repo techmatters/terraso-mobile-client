@@ -197,18 +197,14 @@ std::pair<VBox, VBox> splitVBox(
   return {left, right};
 }
 
-}  // namespace
-
-LinearRgbF dominantLinearRgb(const std::vector<LinearRgbF>& pixels) {
-  if (pixels.empty()) return {0.0, 0.0, 0.0};
-  if (pixels.size() == 1) return pixels[0];
-
-  // 1. Gamma-encode each pixel to sRGB bytes, bin into 5-bit
-  //    histogram. Track the initial bounding cuboid on the way in.
-  //    Heap allocation because 32768 * 8 bytes = 256KB — too large
-  //    for the stack.
-  auto histo = std::make_unique<std::array<uint64_t, kBins>>();
-  histo->fill(0);
+// Shared median-cut core: gamma-bin the pixels into `histo`, split the
+// highest-count vbox until `target` vboxes remain (or nothing is splittable),
+// and return the vboxes sorted by pixel count descending. Both the single-
+// colour (dominant) and full-palette entry points build on this.
+std::vector<VBox> medianCutBoxes(const std::vector<LinearRgbF>& pixels,
+                                 int target,
+                                 std::array<uint64_t, kBins>& histo) {
+  histo.fill(0);
   int rMin = kBinsPerAxis, rMax = -1;
   int gMin = kBinsPerAxis, gMax = -1;
   int bMin = kBinsPerAxis, bMax = -1;
@@ -216,7 +212,7 @@ LinearRgbF dominantLinearRgb(const std::vector<LinearRgbF>& pixels) {
     const int r5 = linearToSrgb255(p.r) >> kShift;
     const int g5 = linearToSrgb255(p.g) >> kShift;
     const int b5 = linearToSrgb255(p.b) >> kShift;
-    (*histo)[histoIndex(r5, g5, b5)]++;
+    histo[histoIndex(r5, g5, b5)]++;
     if (r5 < rMin) rMin = r5;
     if (r5 > rMax) rMax = r5;
     if (g5 < gMin) gMin = g5;
@@ -225,34 +221,24 @@ LinearRgbF dominantLinearRgb(const std::vector<LinearRgbF>& pixels) {
     if (b5 > bMax) bMax = b5;
   }
 
-  // 2. Seed the priority queue with a single vbox covering the whole
-  //    populated range.
+  std::vector<VBox> boxes;
   VBox seed{rMin, rMax, gMin, gMax, bMin, bMax, 0, 0};
-  tightenVBox(*histo, seed);
-  if (seed.count == 0) return {0.0, 0.0, 0.0};
+  tightenVBox(histo, seed);
+  if (seed.count == 0) return boxes;
 
   std::priority_queue<VBox> queue;
   queue.push(seed);
-
-  // 3. Iteratively split the largest vbox until we have N or run out
-  //    of splittable candidates. Bound the loop count so a
-  //    pathological input can't spin.
   int loops = 0;
-  while (static_cast<int>(queue.size()) < kMedianCutTargetVBoxes &&
-         loops++ < 1000) {
+  while (static_cast<int>(queue.size()) < target && loops++ < 1000) {
     if (queue.empty()) break;
     const VBox top = queue.top();
-    // Unsplittable: single-bin-wide on all axes. Nothing more to do
-    // with this or any smaller vbox.
     if (top.r1 == top.r2 && top.g1 == top.g2 && top.b1 == top.b2) break;
     queue.pop();
-    auto [left, right] = splitVBox(*histo, top);
+    auto [left, right] = splitVBox(histo, top);
     if (left.count > 0) queue.push(left);
     if (right.count > 0) queue.push(right);
   }
 
-  // 4. Drain the queue, sort by count descending, centroid the winner.
-  std::vector<VBox> boxes;
   boxes.reserve(queue.size());
   while (!queue.empty()) {
     boxes.push_back(queue.top());
@@ -260,12 +246,53 @@ LinearRgbF dominantLinearRgb(const std::vector<LinearRgbF>& pixels) {
   }
   std::sort(boxes.begin(), boxes.end(),
             [](const VBox& a, const VBox& b) { return a.count > b.count; });
+  return boxes;
+}
+
+}  // namespace
+
+LinearRgbF dominantLinearRgb(const std::vector<LinearRgbF>& pixels) {
+  if (pixels.empty()) return {0.0, 0.0, 0.0};
+  if (pixels.size() == 1) return pixels[0];
+
+  // Heap allocation because 32768 * 8 bytes = 256KB — too large for the stack.
+  auto histo = std::make_unique<std::array<uint64_t, kBins>>();
+  const auto boxes =
+      medianCutBoxes(pixels, kMedianCutTargetVBoxes, *histo);
+  if (boxes.empty()) return {0.0, 0.0, 0.0};
   const auto centroid = vboxCentroid(*histo, boxes[0]);
   return {
       srgb255ToLinear(centroid[0]),
       srgb255ToLinear(centroid[1]),
       srgb255ToLinear(centroid[2]),
   };
+}
+
+std::vector<PaletteEntry> paletteLinearRgb(
+    const std::vector<LinearRgbF>& pixels, int maxColors) {
+  std::vector<PaletteEntry> out;
+  if (pixels.empty()) return out;
+  if (pixels.size() == 1) {
+    out.push_back({pixels[0], 1});
+    return out;
+  }
+  if (maxColors < 1) maxColors = 1;
+
+  auto histo = std::make_unique<std::array<uint64_t, kBins>>();
+  const auto boxes = medianCutBoxes(pixels, maxColors, *histo);
+  out.reserve(boxes.size());
+  for (const auto& box : boxes) {
+    const auto centroid = vboxCentroid(*histo, box);
+    out.push_back({
+        {
+            srgb255ToLinear(centroid[0]),
+            srgb255ToLinear(centroid[1]),
+            srgb255ToLinear(centroid[2]),
+        },
+        box.count,
+    });
+  }
+  return out;
 }
 
 }  // namespace dngdecoder

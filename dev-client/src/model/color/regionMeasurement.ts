@@ -1,0 +1,179 @@
+/*
+ * Copyright © 2026 Technology Matters
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see https://www.gnu.org/licenses/.
+ */
+
+import {ActionCrop, manipulateAsync, SaveFormat} from 'expo-image-manipulator';
+
+import {DngDecoderHybrid} from 'dng-decoder';
+
+import {decodeBase64Jpg} from 'terraso-mobile-client/components/inputs/image/ImagePicker';
+import {histogramsFromDng} from 'terraso-mobile-client/model/color/dngColorAnalysis';
+import {
+  DEFAULT_PALETTE_SIZE,
+  histogramFromImage,
+  keptAverageFromBuckets,
+} from 'terraso-mobile-client/model/color/dominantHistogram';
+import type {LinearRgb} from 'terraso-mobile-client/model/rawColor/types';
+
+// Full-resolution region measurement. The dominant-colour reducer (and the
+// editor's histogram) are only meaningful on ALL the region's pixels: any
+// downsample averages neighbouring pixels, blending off-colour flecks/shadows
+// into their neighbours before they can form their own bucket. So here we crop
+// the region at full resolution — no analysis-time resize — for both the RAW
+// and non-RAW paths. This is the pure-JS implementation; it is intentionally
+// heavy (full-res jpeg decode + median-cut on the JS thread) so we can measure
+// whether a native full-res path is warranted.
+
+export type AnalysisRoi = {x: number; y: number; w: number; h: number};
+
+export type RegionSource = {
+  // The display photo (oriented). Analysis source for non-RAW captures.
+  uri: string;
+  width: number;
+  height: number;
+  // When present the region is measured from the RAW pipeline instead.
+  dngUri?: string;
+};
+
+// Max edge for the RAW preview render. 4096 ≥ the app's 12 MP bayer captures,
+// so in practice CIRAWFilter renders at full resolution (no downscale) and we
+// analyse every raw pixel. A 48 MP ProRAW would still cap here — raise this (or
+// move to a native full-res decode) if those become a target.
+const RAW_FULLRES_MAX_DIM = 4096;
+
+const cropToBase64 = async (
+  uri: string,
+  width: number,
+  height: number,
+  roi: AnalysisRoi,
+): Promise<string> => {
+  const crop: ActionCrop = {
+    crop: {
+      originX: Math.round(roi.x * width),
+      originY: Math.round(roi.y * height),
+      width: Math.max(1, Math.round(roi.w * width)),
+      height: Math.max(1, Math.round(roi.h * height)),
+    },
+  };
+  const out = await manipulateAsync(uri, [crop], {
+    base64: true,
+    compress: 1.0,
+    format: SaveFormat.JPEG,
+  });
+  if (!out.base64) {
+    throw new Error('regionMeasurement: manipulateAsync returned no base64');
+  }
+  return out.base64;
+};
+
+// Resolve a region's full-resolution analysis raster. For a DNG that's the raw
+// pipeline preview (CIRAWFilter demosaic / white-balance / colour-matrix →
+// sRGB) at effectively full res; otherwise the source photo itself.
+const fullResSource = async (
+  src: RegionSource,
+): Promise<{uri: string; width: number; height: number}> => {
+  if (src.dngUri) {
+    const preview = await DngDecoderHybrid.renderPreview(
+      src.dngUri,
+      RAW_FULLRES_MAX_DIM,
+    );
+    return {uri: preview.uri, width: preview.width, height: preview.height};
+  }
+  return {uri: src.uri, width: src.width, height: src.height};
+};
+
+// TEMP debug timing. Remove once the full-res perf decision is made.
+const roiPx = (roi: AnalysisRoi, w: number, h: number): string =>
+  `${Math.round(roi.w * w)}x${Math.round(roi.h * h)}`;
+
+// Full-resolution JPEG base64 crop of one ROI — all pixels, no analysis
+// downsample. Raw pipeline for a DNG. Feeds the dominant-colour editor.
+export const regionFullResCropBase64 = async (
+  src: RegionSource,
+  roi: AnalysisRoi,
+): Promise<string> => {
+  const t0 = Date.now();
+  const full = await fullResSource(src);
+  const t1 = Date.now();
+  const b64 = await cropToBase64(full.uri, full.width, full.height, roi);
+  const t2 = Date.now();
+  console.log(
+    `[colorPerf] editor crop: src=${full.width}x${full.height} ` +
+      `(${src.dngUri ? 'RAW' : 'photo'}) render=${t1 - t0}ms ` +
+      `crop(${roiPx(roi, full.width, full.height)})=${t2 - t1}ms total=${t2 - t0}ms`,
+  );
+  return b64;
+};
+
+// Reduce a decoded JPEG crop to its default measured colour: median-cut palette
+// → shadow-aware kept-average (the same reduction the editor applies on open).
+const keptAverageFromJpeg = (base64: string): LinearRgb => {
+  const d = decodeBase64Jpg(base64);
+  return keptAverageFromBuckets(
+    histogramFromImage({data: d.data, width: d.width, height: d.height})
+      .buckets,
+  );
+};
+
+// Measure reference + soil as linear sRGB from full-resolution pixels. The
+// measured colour of each region is the shadow-aware kept-average of its
+// median-cut palette (keptAverageFromBuckets) — matching the editor, so the
+// auto result equals the editor's initial state.
+//
+// RAW: the NATIVE decoder (decodeDngRoiHistogram) renders each full-res ROI and
+// runs the C++ median-cut — vastly faster than decoding a preview in JS and
+// running quantize on the JS thread.
+//
+// Non-RAW: still pure JS (one source crop per ROI → jpeg decode → median-cut).
+// Full-res here is slow; a native photo-ROI decoder is the follow-up if the
+// gallery/file path needs it.
+export const measuredLinearFullRes = async (
+  src: RegionSource,
+  referenceRoi: AnalysisRoi,
+  soilRoi: AnalysisRoi,
+): Promise<{reference: LinearRgb; soil: LinearRgb}> => {
+  if (src.dngUri) {
+    const [refBuckets, soilBuckets] = await histogramsFromDng({
+      dngUri: src.dngUri,
+      rois: [referenceRoi, soilRoi],
+      paletteSize: DEFAULT_PALETTE_SIZE,
+    });
+    return {
+      reference: keptAverageFromBuckets(refBuckets),
+      soil: keptAverageFromBuckets(soilBuckets),
+    };
+  }
+
+  const t0 = Date.now();
+  const full = await fullResSource(src);
+  const t1 = Date.now();
+  const [refB64, soilB64] = await Promise.all([
+    cropToBase64(full.uri, full.width, full.height, referenceRoi),
+    cropToBase64(full.uri, full.width, full.height, soilRoi),
+  ]);
+  const t2 = Date.now();
+  const reference = keptAverageFromJpeg(refB64);
+  const soil = keptAverageFromJpeg(soilB64);
+  const t3 = Date.now();
+  // TEMP debug timing. Remove once the full-res perf decision is made.
+  console.log(
+    `[colorPerf] measure non-RAW: src=${full.width}x${full.height} ` +
+      `crops ref=${roiPx(referenceRoi, full.width, full.height)} ` +
+      `soil=${roiPx(soilRoi, full.width, full.height)} =${t2 - t1}ms | ` +
+      `palette+avg=${t3 - t2}ms | TOTAL=${t3 - t0}ms`,
+  );
+  return {reference, soil};
+};

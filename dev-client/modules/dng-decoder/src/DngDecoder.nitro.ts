@@ -25,6 +25,14 @@ export type LinearRgbReduced = {
   dominant: LinearRgb;
 };
 
+// One cluster of the median-cut palette: its linear-sRGB centroid (`mean`) and
+// the number of ROI pixels that fell in it. Feeds the dominant-colour editor's
+// histogram (bucket list + checkboxes + kept-average).
+export type HistogramBucket = {
+  mean: LinearRgb;
+  count: number;
+};
+
 export type DngMetadata = {
   width: number;
   height: number;
@@ -88,6 +96,21 @@ export interface DngDecoder
    * the same ROI. See LinearRgbReduced for platform notes.
    */
   decodeDngRoisReduced(dngPath: string, rois: Roi[]): LinearRgbReduced[];
+
+  /**
+   * Full median-cut palette of a single ROI, for the dominant-colour editor's
+   * histogram. Runs the same decode + median-cut as decodeDngRoisReduced but
+   * returns every cluster (up to `paletteSize`) with its linear-sRGB centroid
+   * and pixel count, sorted most-common first — rather than only the biggest.
+   * Full-resolution and native, so it's fast where a JS quantize over millions
+   * of pixels is not. (iOS: CIRAWFilter render → C++ median-cut; Android: the
+   * C++ parser decodes the ROI → median-cut.)
+   */
+  decodeDngRoiHistogram(
+    dngPath: string,
+    roi: Roi,
+    paletteSize: number,
+  ): HistogramBucket[];
 
   /**
    * Render the DNG to a display-friendly PNG file for use as a preview in

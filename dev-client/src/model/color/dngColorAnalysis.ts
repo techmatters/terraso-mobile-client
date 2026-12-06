@@ -23,6 +23,7 @@ import {
   measuredLinearFromJpegCrop,
   predictColorFromLinear,
 } from 'terraso-mobile-client/model/color/colorDetection';
+import type {ColorBucket} from 'terraso-mobile-client/model/color/dominantHistogram';
 import {ColorResult} from 'terraso-mobile-client/model/color/types';
 import type {LinearRgb} from 'terraso-mobile-client/model/rawColor/types';
 
@@ -62,6 +63,32 @@ const roiToSensorPixels = (
   };
 };
 
+// Source dimensions for scaling the fractional ROI into the pixel coordinate
+// space `decodeDngRoisReduced` expects — and the two platforms want DIFFERENT
+// spaces, so we read whichever probe that platform implements:
+//   - iOS: `readPreviewGrayscale` → CIRAWFilter's oriented extent. The iOS
+//     decoder crops that extent directly. (`readMetadata` throws there — its
+//     hand-rolled C++ TIFF parser rejects the compressed/tiled iPhone DNG.)
+//   - Android: `readPreviewGrayscale` is not implemented, so fall back to
+//     `readMetadata` → raw sensor dims. The Android decoder's rotateRoiToSensor
+//     wants the ROI in display orientation against those dims, which is exactly
+//     what roiToSensorPixels (min=short, max=long) produces.
+// The try/fallback therefore lands on the coordinate-correct dims per platform.
+const readSourceDims = async (
+  dngUri: string,
+): Promise<{width: number; height: number}> => {
+  try {
+    const g = await DngDecoderHybrid.readPreviewGrayscale(
+      dngUri,
+      DIMS_PROBE_MAX_DIM,
+    );
+    return {width: g.sourceWidth, height: g.sourceHeight};
+  } catch {
+    const m = await DngDecoderHybrid.readMetadata(dngUri);
+    return {width: m.width, height: m.height};
+  }
+};
+
 /**
  * Measure the reference and soil crop rectangles straight from the raw sensor
  * data — black-level, demosaic, white-balance (AsShotNeutral) and the camera
@@ -70,14 +97,9 @@ const roiToSensorPixels = (
  * be the analysis input.
  *
  * `dominant` (median-cut) matches the JPEG path's dominantColor semantics —
- * robust to off-tone flecks in the ROI.
- *
- * Dimensions come from `readPreviewGrayscale` (CIRAWFilter's source extent),
- * NOT `readMetadata`: the latter runs the hand-rolled C++ TIFF parser, which
- * only reads uncompressed, strip-based DNGs and throws on the compressed/tiled
- * DNGs iPhones actually produce. decodeDngRoisReduced crops in CIRAWFilter's
- * oriented extent anyway, so sourceWidth/sourceHeight is both the robust AND
- * the coordinate-correct source of the ROI scale.
+ * robust to off-tone flecks in the ROI. The native C++ median-cut runs over the
+ * full-res ROI, so this is both faster and higher-fidelity than decoding a
+ * preview in JS and running quantize on the JS thread.
  *
  * Shared by the home-screen result and the explainer so both read the same raw
  * measurement.
@@ -88,12 +110,19 @@ export const measuredLinearFromDng = async ({
   soilRoi,
 }: DngMeasurementArgs): Promise<{reference: LinearRgb; soil: LinearRgb}> => {
   try {
-    const {sourceWidth, sourceHeight} =
-      await DngDecoderHybrid.readPreviewGrayscale(dngUri, DIMS_PROBE_MAX_DIM);
+    const t0 = Date.now();
+    const {width, height} = await readSourceDims(dngUri);
+    const t1 = Date.now();
     const reduced = await DngDecoderHybrid.decodeDngRoisReduced(dngUri, [
-      roiToSensorPixels(referenceRoi, sourceWidth, sourceHeight),
-      roiToSensorPixels(soilRoi, sourceWidth, sourceHeight),
+      roiToSensorPixels(referenceRoi, width, height),
+      roiToSensorPixels(soilRoi, width, height),
     ]);
+    const t2 = Date.now();
+    // TEMP debug timing. Remove once the full-res perf decision is made.
+    console.log(
+      `[colorPerf] measure RAW native: src=${width}x${height} ` +
+        `dims=${t1 - t0}ms decode+medianCut=${t2 - t1}ms TOTAL=${t2 - t0}ms`,
+    );
     return {reference: reduced[0].dominant, soil: reduced[1].dominant};
   } catch (err) {
     // The reduced-ROI decode can fail where renderPreview still succeeds (seen
@@ -106,6 +135,63 @@ export const measuredLinearFromDng = async ({
     );
     return measuredLinearFromDngPreview({dngUri, referenceRoi, soilRoi});
   }
+};
+
+/**
+ * Native full-resolution median-cut palettes of one or more DNG ROIs. Reads the
+ * source dims ONCE (per-platform readSourceDims), then the native
+ * decodeDngRoiHistogram per ROI — so each ROI's whole palette (bucket means +
+ * counts, sorted most-common first) is computed in C++ at full res, not via a
+ * preview render + JS quantize. Used by both the measurement (reference + soil)
+ * and the editor (one region).
+ */
+export const histogramsFromDng = async ({
+  dngUri,
+  rois,
+  paletteSize,
+}: {
+  dngUri: string;
+  rois: FractionalRoi[];
+  paletteSize: number;
+}): Promise<ColorBucket[][]> => {
+  const t0 = Date.now();
+  const {width, height} = await readSourceDims(dngUri);
+  const t1 = Date.now();
+  const out: ColorBucket[][] = [];
+  for (const roi of rois) {
+    const native = await DngDecoderHybrid.decodeDngRoiHistogram(
+      dngUri,
+      roiToSensorPixels(roi, width, height),
+      paletteSize,
+    );
+    out.push(
+      native.map(b => ({
+        mean: {r: b.mean.r, g: b.mean.g, b: b.mean.b},
+        count: b.count,
+      })),
+    );
+  }
+  // TEMP debug timing. Remove once the full-res perf decision is made.
+  console.log(
+    `[colorPerf] histogram RAW native: src=${width}x${height} ` +
+      `rois=${rois.length} dims=${t1 - t0}ms ` +
+      `decode+palette=${Date.now() - t1}ms`,
+  );
+  return out;
+};
+
+// Single-ROI convenience (the editor edits one region at a time).
+export const histogramFromDng = async (args: {
+  dngUri: string;
+  roi: FractionalRoi;
+  paletteSize: number;
+}): Promise<ColorBucket[]> => {
+  const [buckets] = await histogramsFromDng({
+    dngUri: args.dngUri,
+    rois: [args.roi],
+    paletteSize: args.paletteSize,
+  });
+  return buckets;
 };
 
 // Max edge of the raw-decoded preview used for the fallback measurement. Large

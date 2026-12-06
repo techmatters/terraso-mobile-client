@@ -10,6 +10,8 @@
 // Forward declarations of C++ defined types
 // Forward declaration of `DngMetadata` to properly resolve imports.
 namespace margelo::nitro::dngdecoder { struct DngMetadata; }
+// Forward declaration of `HistogramBucket` to properly resolve imports.
+namespace margelo::nitro::dngdecoder { struct HistogramBucket; }
 // Forward declaration of `HybridDngDecoderSpec` to properly resolve imports.
 namespace margelo::nitro::dngdecoder { class HybridDngDecoderSpec; }
 // Forward declaration of `LinearRgbReduced` to properly resolve imports.
@@ -31,6 +33,7 @@ namespace DngDecoder { class HybridDngDecoderSpec_cxx; }
 
 // Include C++ defined types
 #include "DngMetadata.hpp"
+#include "HistogramBucket.hpp"
 #include "HybridDngDecoderSpec.hpp"
 #include "LinearRgb.hpp"
 #include "LinearRgbReduced.hpp"
@@ -83,6 +86,17 @@ namespace margelo::nitro::dngdecoder::bridge::swift {
     return vector;
   }
   
+  // pragma MARK: std::vector<HistogramBucket>
+  /**
+   * Specialized version of `std::vector<HistogramBucket>`.
+   */
+  using std__vector_HistogramBucket_ = std::vector<HistogramBucket>;
+  inline std::vector<HistogramBucket> create_std__vector_HistogramBucket_(size_t size) noexcept {
+    std::vector<HistogramBucket> vector;
+    vector.reserve(size);
+    return vector;
+  }
+  
   // pragma MARK: std::shared_ptr<HybridDngDecoderSpec>
   /**
    * Specialized version of `std::shared_ptr<HybridDngDecoderSpec>`.
@@ -120,6 +134,15 @@ namespace margelo::nitro::dngdecoder::bridge::swift {
   }
   inline Result_std__vector_LinearRgbReduced__ create_Result_std__vector_LinearRgbReduced__(const std::exception_ptr& error) noexcept {
     return Result<std::vector<LinearRgbReduced>>::withError(error);
+  }
+  
+  // pragma MARK: Result<std::vector<HistogramBucket>>
+  using Result_std__vector_HistogramBucket__ = Result<std::vector<HistogramBucket>>;
+  inline Result_std__vector_HistogramBucket__ create_Result_std__vector_HistogramBucket__(const std::vector<HistogramBucket>& value) noexcept {
+    return Result<std::vector<HistogramBucket>>::withValue(value);
+  }
+  inline Result_std__vector_HistogramBucket__ create_Result_std__vector_HistogramBucket__(const std::exception_ptr& error) noexcept {
+    return Result<std::vector<HistogramBucket>>::withError(error);
   }
   
   // pragma MARK: Result<PreviewImage>

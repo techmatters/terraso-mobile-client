@@ -88,6 +88,27 @@ bool dngDecoderDecodeRoisReducedWithVar(
 bool dngDecoderDominantLinearRgb(const float* rgb, int32_t count,
                                  double* outRgb);
 
+// Full-palette sibling of dngDecoderDominantLinearRgb for the dominant-colour
+// editor's histogram. Runs the same median-cut to `maxColors` clusters and
+// writes up to `maxColors` entries into the parallel arrays outMeanR/G/B
+// (linear sRGB centroid) + outCount (pixel count), sorted by count descending.
+// *outN is set to the number of entries actually written (<= maxColors). The
+// caller sizes all four arrays to `maxColors`. iOS path (CIRAWFilter buffer).
+bool dngDecoderPaletteLinearRgb(const float* rgb, int32_t count,
+                                int32_t maxColors, double* outMeanR,
+                                double* outMeanG, double* outMeanB,
+                                double* outCount, int32_t* outN);
+
+// Android path for the editor histogram: parse the DNG at `path`, decode the
+// single ROI (4 int32s x,y,w,h) via the C++ engine, and return its median-cut
+// palette exactly as dngDecoderPaletteLinearRgb does (same output arrays sized
+// `maxColors`, *outN written). Same error convention as the other decoders.
+bool dngDecoderDecodeDngRoiHistogram(const char* path, const int32_t* roi,
+                                     int32_t maxColors, double* outMeanR,
+                                     double* outMeanG, double* outMeanB,
+                                     double* outCount, int32_t* outN,
+                                     const char** errorOut);
+
 // Render a sub-sampled preview from the DNG at path. On success, sets
 // *outWidth, *outHeight, and allocates *outBytes (caller must free
 // with dngDecoderFreePreview). *outByteCount = *outWidth * *outHeight * 4.

@@ -20,6 +20,8 @@ namespace margelo::nitro::dngdecoder { struct LinearRgb; }
 namespace margelo::nitro::dngdecoder { struct Roi; }
 // Forward declaration of `LinearRgbReduced` to properly resolve imports.
 namespace margelo::nitro::dngdecoder { struct LinearRgbReduced; }
+// Forward declaration of `HistogramBucket` to properly resolve imports.
+namespace margelo::nitro::dngdecoder { struct HistogramBucket; }
 // Forward declaration of `PreviewImage` to properly resolve imports.
 namespace margelo::nitro::dngdecoder { struct PreviewImage; }
 // Forward declaration of `PreviewGrayscale` to properly resolve imports.
@@ -35,6 +37,7 @@ namespace margelo::nitro::dngdecoder { struct PreviewRgb; }
 #include <vector>
 #include "Roi.hpp"
 #include "LinearRgbReduced.hpp"
+#include "HistogramBucket.hpp"
 #include "PreviewImage.hpp"
 #include "PreviewGrayscale.hpp"
 #include <NitroModules/ArrayBuffer.hpp>
@@ -109,6 +112,14 @@ namespace margelo::nitro::dngdecoder {
     }
     inline std::vector<LinearRgbReduced> decodeDngRoisReduced(const std::string& dngPath, const std::vector<Roi>& rois) override {
       auto __result = _swiftPart.decodeDngRoisReduced(dngPath, rois);
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+      auto __value = std::move(__result.value());
+      return __value;
+    }
+    inline std::vector<HistogramBucket> decodeDngRoiHistogram(const std::string& dngPath, const Roi& roi, double paletteSize) override {
+      auto __result = _swiftPart.decodeDngRoiHistogram(dngPath, std::forward<decltype(roi)>(roi), std::forward<decltype(paletteSize)>(paletteSize));
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
       }

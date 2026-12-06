@@ -215,6 +215,58 @@ const singleBucketHistogram = (
   };
 };
 
+// Nearest palette bucket for an sRGB-byte pixel: convert to linear and pick the
+// bucket whose linear mean is closest (squared Euclidean). Used to build the
+// editor mask when the palette came from the native decoder (which returns
+// bucket means + counts but no per-pixel assignment).
+const nearestBucketIndex = (
+  r: number,
+  g: number,
+  b: number,
+  buckets: ColorBucket[],
+): number => {
+  const lr = srgb255ToLinear(r);
+  const lg = srgb255ToLinear(g);
+  const lb = srgb255ToLinear(b);
+  let best = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i < buckets.length; i++) {
+    const m = buckets[i].mean;
+    const dr = m.r - lr;
+    const dg = m.g - lg;
+    const db = m.b - lb;
+    const dist = dr * dr + dg * dg + db * db;
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = i;
+    }
+  }
+  return best;
+};
+
+/**
+ * Build a RoiHistogram from native-computed palette buckets plus a decoded
+ * preview image for the mask. The buckets already carry the full-resolution
+ * measurement (mean + count per cluster, sorted most-common first); the preview
+ * only drives the live whitening mask, so a small/approximate raster (e.g. the
+ * display thumbnail) is fine — each preview pixel is mapped to its nearest
+ * bucket.
+ */
+export const histogramFromNativeBuckets = (
+  buckets: ColorBucket[],
+  previewImg: DecodedImage,
+  opts?: {previewMaxDim?: number},
+): RoiHistogram => {
+  const previewMaxDim = opts?.previewMaxDim ?? DEFAULT_PREVIEW_MAX_DIM;
+  if (buckets.length === 0) {
+    return singleBucketHistogram(previewImg, previewMaxDim);
+  }
+  const preview = buildPreview(previewImg, previewMaxDim, p =>
+    nearestBucketIndex(p[0], p[1], p[2], buckets),
+  );
+  return {buckets, preview};
+};
+
 /**
  * Build an RGBA buffer from a preview where every pixel whose bucket is NOT in
  * `kept` is painted white. This is what the editor renders (encoded to a JPEG
@@ -295,3 +347,11 @@ export const defaultKept = (buckets: ColorBucket[]): Set<number> => {
   }
   return kept;
 };
+
+// The DEFAULT measured colour of a region: the shadow-aware kept-average of its
+// median-cut palette. Drop the darkest bucket when it looks like cast shadow
+// (defaultKept), then average the rest weighted by pixel count. This is the SAME
+// reduction the editor applies on open, so the auto measurement and the editor's
+// initial result match.
+export const keptAverageFromBuckets = (buckets: ColorBucket[]): LinearRgb =>
+  keptAverageLinear(buckets, defaultKept(buckets));

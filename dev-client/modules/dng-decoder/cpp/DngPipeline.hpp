@@ -86,6 +86,12 @@ LinearRgbF decodeRoi(const ParsedDng& dng, const RoiPx& roi);
 RoiReduced decodeRoiReduced(const ParsedDng& dng, const RoiPx& roi,
                             std::vector<int>* histogramOut = nullptr);
 
+// Decode a single ROI and return its per-pixel clamped linear-sRGB values —
+// the same vector decodeRoiReduced feeds to the median-cut. Used by the
+// dominant-colour editor's full-palette histogram (paletteLinearRgb).
+std::vector<LinearRgbF> decodeRoiPixels(const ParsedDng& dng,
+                                        const RoiPx& roi);
+
 // Sub-sampled preview render. Produces an ARGB8888 buffer (each
 // uint32_t = 0xFF__RRGGBB) suitable for direct Bitmap.ARGB_8888
 // consumption on Android. Aspect ratio preserved; larger sensor

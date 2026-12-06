@@ -32,6 +32,7 @@ export const DngDecoderHybrid = {
   })),
   decodeDngRois: jest.fn(() => []),
   decodeDngRoisReduced: jest.fn(() => []),
+  decodeDngRoiHistogram: jest.fn(() => []),
   renderPreview: jest.fn(() => ({
     uri: 'file:///mock-preview.png',
     width: 100,

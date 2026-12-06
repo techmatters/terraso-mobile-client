@@ -23,6 +23,7 @@
 
 #include "DngPipeline.hpp"
 
+#include <cstdint>
 #include <vector>
 
 namespace dngdecoder {
@@ -38,5 +39,19 @@ constexpr int kMedianCutTargetVBoxes = 5;
 // The gamma round-trip introduces up to ~1/255 quantisation error, which
 // is negligible for the colour-picker use case.
 LinearRgbF dominantLinearRgb(const std::vector<LinearRgbF>& pixels);
+
+// One cluster of the median-cut palette: its linear-sRGB centroid and the
+// number of input pixels that fell in it.
+struct PaletteEntry {
+  LinearRgbF mean;
+  uint64_t count;
+};
+
+// Full palette variant of dominantLinearRgb: run the same median-cut to
+// `maxColors` vboxes and return every cluster (centroid + pixel count),
+// sorted by count descending. Feeds the dominant-colour editor's histogram.
+// Empty input returns an empty vector; a single pixel returns one entry.
+std::vector<PaletteEntry> paletteLinearRgb(
+    const std::vector<LinearRgbF>& pixels, int maxColors);
 
 }  // namespace dngdecoder

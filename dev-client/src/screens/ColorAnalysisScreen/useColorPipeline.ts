@@ -23,7 +23,7 @@ import {
   predictColorFromLinear,
   predictMhvcFromLinear,
 } from 'terraso-mobile-client/model/color/colorDetection';
-import {measuredLinearFromDng} from 'terraso-mobile-client/model/color/dngColorAnalysis';
+import {measuredLinearFullRes} from 'terraso-mobile-client/model/color/regionMeasurement';
 import {ColorResult, MunsellHVC} from 'terraso-mobile-client/model/color/types';
 import {useSelectedReference} from 'terraso-mobile-client/model/rawColor/referenceColorSelection';
 import type {LinearRgb} from 'terraso-mobile-client/model/rawColor/types';
@@ -73,6 +73,7 @@ export const useColorPipeline = (overrides?: {
   soil?: LinearRgb;
 }): UseColorPipeline => {
   const {
+    photo,
     dngUri,
     state: {reference, soil},
   } = useColorAnalysisContext();
@@ -92,17 +93,26 @@ export const useColorPipeline = (overrides?: {
     }
     let cancelled = false;
     setError(false);
-    // Measurement is CPU-bound (and native for DNG) — yield a frame first.
+    // Measurement is CPU-bound (full-res decode + median-cut) — yield a frame
+    // first so the spinner can paint.
     const timer = setTimeout(() => {
       (async () => {
         try {
+          // Measure on FULL-RES pixels when we have the fractional ROIs (raw
+          // pipeline for a DNG, source photo otherwise). Fall back to the
+          // stored 200px crops only for legacy regions with no displayRoi.
           const m =
-            dngUri && reference.displayRoi && soil.displayRoi
-              ? await measuredLinearFromDng({
-                  dngUri,
-                  referenceRoi: reference.displayRoi,
-                  soilRoi: soil.displayRoi,
-                })
+            reference.displayRoi && soil.displayRoi
+              ? await measuredLinearFullRes(
+                  {
+                    uri: photo.uri,
+                    width: photo.width,
+                    height: photo.height,
+                    dngUri,
+                  },
+                  reference.displayRoi,
+                  soil.displayRoi,
+                )
               : {
                   reference: measuredLinearFromJpegCrop(reference.photo),
                   soil: measuredLinearFromJpegCrop(soil.photo),
@@ -123,7 +133,7 @@ export const useColorPipeline = (overrides?: {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [reference, soil, dngUri]);
+  }, [reference, soil, dngUri, photo]);
 
   const hasInputs = !!reference && !!soil;
   if (!raw) {

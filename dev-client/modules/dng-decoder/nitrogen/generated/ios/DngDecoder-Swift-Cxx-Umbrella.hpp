@@ -10,6 +10,8 @@
 // Forward declarations of C++ defined types
 // Forward declaration of `DngMetadata` to properly resolve imports.
 namespace margelo::nitro::dngdecoder { struct DngMetadata; }
+// Forward declaration of `HistogramBucket` to properly resolve imports.
+namespace margelo::nitro::dngdecoder { struct HistogramBucket; }
 // Forward declaration of `HybridDngDecoderSpec` to properly resolve imports.
 namespace margelo::nitro::dngdecoder { class HybridDngDecoderSpec; }
 // Forward declaration of `LinearRgbReduced` to properly resolve imports.
@@ -27,6 +29,7 @@ namespace margelo::nitro::dngdecoder { struct Roi; }
 
 // Include C++ defined types
 #include "DngMetadata.hpp"
+#include "HistogramBucket.hpp"
 #include "HybridDngDecoderSpec.hpp"
 #include "LinearRgb.hpp"
 #include "LinearRgbReduced.hpp"

@@ -221,6 +221,33 @@ class HybridDngDecoder : HybridDngDecoderSpec() {
         }
     }
 
+    override fun decodeDngRoiHistogram(
+        dngPath: String,
+        roi: Roi,
+        paletteSize: Double,
+    ): Array<HistogramBucket> {
+        val k = paletteSize.toInt().coerceAtLeast(1)
+        val flat = intArrayOf(
+            roi.x.toInt(), roi.y.toInt(), roi.w.toInt(), roi.h.toInt(),
+        )
+        val meanR = DoubleArray(k)
+        val meanG = DoubleArray(k)
+        val meanB = DoubleArray(k)
+        val count = DoubleArray(k)
+        val outN = IntArray(1)
+        val err = arrayOfNulls<String>(1)
+        val ok = nativeDecodeDngRoiHistogram(
+            dngPath, flat, k, meanR, meanG, meanB, count, outN, err,
+        )
+        if (!ok) throw RuntimeException(err[0] ?: "DNG histogram decode failed")
+        return Array(outN[0]) { i ->
+            HistogramBucket(
+                mean = LinearRgb(r = meanR[i], g = meanG[i], b = meanB[i]),
+                count = count[i],
+            )
+        }
+    }
+
     private fun channelChar(c: Int): String = when (c) {
         0 -> "R"
         1 -> "G"
@@ -254,6 +281,18 @@ class HybridDngDecoder : HybridDngDecoderSpec() {
         outDomR: DoubleArray,
         outDomG: DoubleArray,
         outDomB: DoubleArray,
+        errorOut: Array<String?>,
+    ): Boolean
+
+    private external fun nativeDecodeDngRoiHistogram(
+        path: String,
+        roi: IntArray,       // [x, y, w, h]
+        maxColors: Int,
+        outMeanR: DoubleArray,   // all sized maxColors
+        outMeanG: DoubleArray,
+        outMeanB: DoubleArray,
+        outCount: DoubleArray,
+        outN: IntArray,          // out: [bucketCount]
         errorOut: Array<String?>,
     ): Boolean
 
