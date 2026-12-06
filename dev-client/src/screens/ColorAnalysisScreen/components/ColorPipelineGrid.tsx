@@ -44,7 +44,16 @@ export type PipelineColumn = {
   finalLabel: string;
 };
 
-const SWATCH_SIZE = 140;
+// Exported so other result swatches (e.g. the combined screen's "Soil color
+// result" chip) can match the grid cells exactly.
+export const SWATCH_SIZE = 140;
+
+// One cell style for every box in the grid (photo crops + swatches) so they all
+// share the same very-slight rounding and subtle border — previously the photos
+// (6px) and swatches (4px) drifted apart, and the swatches used an undefined
+// `grey.500` token. Bump to 0 here for fully-square corners.
+export const CELL_BORDER_RADIUS = 4;
+export const CELL_BORDER_COLOR = '#999999';
 
 // Small "edit" affordance shown in the corner of a tappable cell.
 const EditBadge = () => (
@@ -71,9 +80,9 @@ const Swatch = ({color, label, onPress}: SwatchProps) => {
         <Box
           width={`${SWATCH_SIZE}px`}
           height={`${SWATCH_SIZE}px`}
-          borderWidth={onPress ? '2px' : '1px'}
-          borderColor={onPress ? 'primary.main' : 'grey.500'}
-          borderRadius="md"
+          borderWidth="1px"
+          borderColor={CELL_BORDER_COLOR}
+          borderRadius={`${CELL_BORDER_RADIUS}px`}
           bg={color ?? 'grey.200'}
         />
         {onPress && <EditBadge />}
@@ -200,8 +209,8 @@ const styles = StyleSheet.create({
     width: SWATCH_SIZE,
     height: SWATCH_SIZE,
     borderWidth: 1,
-    borderColor: '#999',
-    borderRadius: 6,
+    borderColor: CELL_BORDER_COLOR,
+    borderRadius: CELL_BORDER_RADIUS,
   },
   swap: {
     // Sit between the two columns at the level of the top (photo) row, not

@@ -48,7 +48,10 @@ import {
 } from 'terraso-mobile-client/components/NativeBaseAdapters';
 import {SafeScrollViewWithFab} from 'terraso-mobile-client/components/safeview/SafeScrollViewWithFab';
 import {FormOverlaySheet} from 'terraso-mobile-client/components/sheets/FormOverlaySheet';
-import {munsellToRGB} from 'terraso-mobile-client/model/color/colorConversions';
+import {
+  munsellToRGB,
+  munsellToString,
+} from 'terraso-mobile-client/model/color/colorConversions';
 import {linearToSrgb255} from 'terraso-mobile-client/model/color/colorDetection';
 import {histogramFromDng} from 'terraso-mobile-client/model/color/dngColorAnalysis';
 import {
@@ -77,8 +80,11 @@ import {
   type CropResult,
 } from 'terraso-mobile-client/screens/ColorAnalysisScreen/components/ColorCropScreen';
 import {
+  CELL_BORDER_COLOR,
+  CELL_BORDER_RADIUS,
   ColorPipelineGrid,
   cssRgb,
+  SWATCH_SIZE,
   type PipelineColumn,
   type Rgb255,
 } from 'terraso-mobile-client/screens/ColorAnalysisScreen/components/ColorPipelineGrid';
@@ -615,6 +621,10 @@ const CombinedReview = ({
       ? colorResult.result
       : colorResult.invalidResult
     : undefined;
+  const displayRgb = displayColor ? munsellToRGB(displayColor) : undefined;
+  const displayColorCss = displayRgb
+    ? cssRgb([displayRgb[0], displayRgb[1], displayRgb[2]] as Rgb255)
+    : undefined;
 
   const refExpectedCss = selectedRef
     ? cssRgb(toRgb255(selectedRef.expected))
@@ -746,9 +756,16 @@ const CombinedReview = ({
           {displayColor && (
             <Column alignItems="center" space="sm">
               <Text variant="body1-strong">
-                {t('colorCamera.combined.result')}
+                {`${t('colorCamera.combined.result')}: ${munsellToString(displayColor)}`}
               </Text>
-              <ColorDisplay variant="md" color={displayColor} />
+              <Box
+                width={`${SWATCH_SIZE}px`}
+                height={`${SWATCH_SIZE}px`}
+                borderWidth="1px"
+                borderColor={CELL_BORDER_COLOR}
+                borderRadius={`${CELL_BORDER_RADIUS}px`}
+                bg={displayColorCss}
+              />
             </Column>
           )}
 
