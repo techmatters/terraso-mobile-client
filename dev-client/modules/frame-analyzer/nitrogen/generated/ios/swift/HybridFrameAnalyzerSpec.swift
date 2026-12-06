@@ -14,6 +14,7 @@ public protocol HybridFrameAnalyzerSpec_protocol: HybridObject {
 
   // Methods
   func analyzeYPlane(yPlane: ArrayBuffer, rowStride: Double, planeWidth: Double, planeHeight: Double, roiX: Double, roiY: Double, roiW: Double, roiH: Double) throws -> RoiLumaStats
+  func analyzeColor(yPlane: ArrayBuffer, yRowStride: Double, cbcrPlane: ArrayBuffer, cbcrRowStride: Double, planeWidth: Double, planeHeight: Double, roiX: Double, roiY: Double, roiW: Double, roiH: Double) throws -> RoiColorStats
 }
 
 public extension HybridFrameAnalyzerSpec_protocol {

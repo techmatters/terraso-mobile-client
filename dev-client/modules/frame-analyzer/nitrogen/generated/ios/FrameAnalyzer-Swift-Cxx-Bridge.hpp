@@ -10,6 +10,8 @@
 // Forward declarations of C++ defined types
 // Forward declaration of `HybridFrameAnalyzerSpec` to properly resolve imports.
 namespace margelo::nitro::frameanalyzer { class HybridFrameAnalyzerSpec; }
+// Forward declaration of `RoiColorStats` to properly resolve imports.
+namespace margelo::nitro::frameanalyzer { struct RoiColorStats; }
 // Forward declaration of `RoiLumaStats` to properly resolve imports.
 namespace margelo::nitro::frameanalyzer { struct RoiLumaStats; }
 
@@ -19,6 +21,7 @@ namespace FrameAnalyzer { class HybridFrameAnalyzerSpec_cxx; }
 
 // Include C++ defined types
 #include "HybridFrameAnalyzerSpec.hpp"
+#include "RoiColorStats.hpp"
 #include "RoiLumaStats.hpp"
 #include <NitroModules/Result.hpp>
 #include <exception>
@@ -49,6 +52,15 @@ namespace margelo::nitro::frameanalyzer::bridge::swift {
   }
   inline Result_RoiLumaStats_ create_Result_RoiLumaStats_(const std::exception_ptr& error) noexcept {
     return Result<RoiLumaStats>::withError(error);
+  }
+  
+  // pragma MARK: Result<RoiColorStats>
+  using Result_RoiColorStats_ = Result<RoiColorStats>;
+  inline Result_RoiColorStats_ create_Result_RoiColorStats_(const RoiColorStats& value) noexcept {
+    return Result<RoiColorStats>::withValue(value);
+  }
+  inline Result_RoiColorStats_ create_Result_RoiColorStats_(const std::exception_ptr& error) noexcept {
+    return Result<RoiColorStats>::withError(error);
   }
 
 } // namespace margelo::nitro::frameanalyzer::bridge::swift

@@ -573,20 +573,47 @@ function useIosFrameAnalyzer(
         const w = yPlane.width;
         const h = yPlane.height;
         const stride = yPlane.bytesPerRow;
+        // Biplanar 4:2:0 (the iOS 'native' camera format) exposes the
+        // interleaved CbCr plane as planes[1]; that's what makes the quality
+        // metric colour-aware. If it's somehow absent, fall back to luma-only
+        // scaled ×3 to stay on the colour-variance scale the threshold expects.
+        const chroma = planes.length > 1 ? planes[1] : undefined;
+        const cbcr = chroma ? chroma.getPixelBuffer() : undefined;
+        const cbcrStride = chroma ? chroma.bytesPerRow : 0;
         const out: RoiStats[] = [];
         for (let i = 0; i < rs.length; i += 1) {
           const s = rotateDisplayRoiToSensor(rs[i], frame.orientation);
-          const st = FrameAnalyzerHybrid.analyzeYPlane(
-            buf,
-            stride,
-            w,
-            h,
-            Math.round(s.x * w),
-            Math.round(s.y * h),
-            Math.round(s.w * w),
-            Math.round(s.h * h),
-          );
-          out.push({roi: i, mean: st.mean, variance: st.variance});
+          const rx = Math.round(s.x * w);
+          const ry = Math.round(s.y * h);
+          const rw = Math.round(s.w * w);
+          const rh = Math.round(s.h * h);
+          if (cbcr) {
+            const st = FrameAnalyzerHybrid.analyzeColor(
+              buf,
+              stride,
+              cbcr,
+              cbcrStride,
+              w,
+              h,
+              rx,
+              ry,
+              rw,
+              rh,
+            );
+            out.push({roi: i, mean: 0, variance: st.variance});
+          } else {
+            const st = FrameAnalyzerHybrid.analyzeYPlane(
+              buf,
+              stride,
+              w,
+              h,
+              rx,
+              ry,
+              rw,
+              rh,
+            );
+            out.push({roi: i, mean: st.mean, variance: st.variance * 3});
+          }
         }
         runOnJS(emit)(out);
       } finally {

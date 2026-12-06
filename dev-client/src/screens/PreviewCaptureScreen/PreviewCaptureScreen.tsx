@@ -44,6 +44,11 @@ import {
   DEFAULT_ROI_PRESET_INDEX,
   ROI_PRESETS,
 } from 'terraso-mobile-client/components/inputs/image/useRoiFrameAnalyzer';
+import {
+  isBadQuality,
+  QUALITY_BAD_COLOR,
+  QUALITY_GOOD_COLOR,
+} from 'terraso-mobile-client/model/color/quality';
 import {useUseRawWhenAvailable} from 'terraso-mobile-client/model/rawColor/colorCameraPrefs';
 import {AppBar} from 'terraso-mobile-client/navigation/components/AppBar';
 import {useNavigation} from 'terraso-mobile-client/navigation/hooks/useNavigation';
@@ -368,11 +373,11 @@ export const PreviewCaptureScreen = ({
           {showOverlay &&
             [refRoi, sampleRoi].map((roi, i) => {
               const stat = quality.find(s => s.roi === i);
-              const bad = !!stat && stat.variance >= 500;
+              const bad = !!stat && isBadQuality(stat.variance);
               const color = stat
                 ? bad
-                  ? '#ee2222'
-                  : '#22ee22'
+                  ? QUALITY_BAD_COLOR
+                  : QUALITY_GOOD_COLOR
                 : 'rgba(255,255,255,0.5)';
               // Label nested INSIDE the box and pinned with bottom:'100%' so it
               // sits flush on the box's top edge — positioned relative to its

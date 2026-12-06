@@ -57,6 +57,12 @@ import {
   histogramFromNativeBuckets,
   type RoiHistogram,
 } from 'terraso-mobile-client/model/color/dominantHistogram';
+import {
+  colorVarianceRgba,
+  isBadQuality,
+  QUALITY_BAD_COLOR,
+  QUALITY_GOOD_COLOR,
+} from 'terraso-mobile-client/model/color/quality';
 import {regionFullResCropBase64} from 'terraso-mobile-client/model/color/regionMeasurement';
 import {MunsellColor} from 'terraso-mobile-client/model/color/types';
 import {useSelectedReference} from 'terraso-mobile-client/model/rawColor/referenceColorSelection';
@@ -68,7 +74,6 @@ import {AppBar} from 'terraso-mobile-client/navigation/components/AppBar';
 import {useNavigation} from 'terraso-mobile-client/navigation/hooks/useNavigation';
 import {
   ColorCropScreen,
-  QUALITY_VARIANCE_THRESHOLD,
   type CropResult,
 } from 'terraso-mobile-client/screens/ColorAnalysisScreen/components/ColorCropScreen';
 import {
@@ -95,37 +100,14 @@ const toRgb255 = (c: LinearRgb): Rgb255 => [
   linearToSrgb255(c.b),
 ];
 
-// Luma variance of a decoded JPEG crop — the same uniformity metric the live
-// capture guide uses. High variance (a shadow edge or two materials inside the
-// ROI) reads as "bad"; below QUALITY_VARIANCE_THRESHOLD is "ok".
-const cropLumaVariance = (base64: string): number => {
-  const t0 = Date.now();
+// Colour variance of a decoded JPEG crop — the shared colour-aware uniformity
+// metric (var R + var G + var B). High variance (a shadow edge or two materials
+// inside the ROI) reads as "bad". Same metric + threshold the live capture
+// guide and the crop screen use (see model/color/quality).
+const cropColorVariance = (base64: string): number | null => {
   const {data, width, height} = decodeBase64Jpg(base64);
-  const n = width * height;
-  if (n === 0) {
-    return 0;
-  }
-  let sum = 0;
-  let sumSq = 0;
-  for (let i = 0; i < n; i++) {
-    const o = i * 4;
-    const luma = 0.299 * data[o] + 0.587 * data[o + 1] + 0.114 * data[o + 2];
-    sum += luma;
-    sumSq += luma * luma;
-  }
-  const mean = sum / n;
-  // TEMP debug timing. Remove once the perf questions are settled.
-  console.log(
-    `[colorPerf] quality variance: ${width}x${height} ${Date.now() - t0}ms`,
-  );
-  return sumSq / n - mean * mean;
+  return colorVarianceRgba(data, width, height);
 };
-
-// Quality → outline colour + dash: good is green/solid, bad is red/dashed
-// (dashed doubles the signal for colour-blind users). Mirrors the capture
-// guide + crop screen.
-const QUALITY_GOOD_COLOR = '#22ee22';
-const QUALITY_BAD_COLOR = '#ee2222';
 
 // The crop screen's initial rect for a region. Derived from the fractional
 // displayRoi against the current photo — that's the authoritative ROI position
@@ -834,8 +816,8 @@ const PhotoWithRois = ({
   useEffect(() => {
     let cancelled = false;
     const timer = setTimeout(() => {
-      const ref = cropLumaVariance(refB64) >= QUALITY_VARIANCE_THRESHOLD;
-      const soilBad2 = cropLumaVariance(soilB64) >= QUALITY_VARIANCE_THRESHOLD;
+      const ref = isBadQuality(cropColorVariance(refB64));
+      const soilBad2 = isBadQuality(cropColorVariance(soilB64));
       if (!cancelled) {
         setQuality({ref, soil: soilBad2});
       }

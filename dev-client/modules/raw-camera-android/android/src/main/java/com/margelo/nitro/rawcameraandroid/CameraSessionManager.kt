@@ -2288,8 +2288,23 @@ object CameraSessionManager {
         }
 
         // Injected-analyzer path (RawColorCamera): the analyzer owns its ROIs
-        // + the same axis-swap mapping and emits onStats to JS.
-        analyzer?.onFrameNative(yPlane.buffer, yPlane.rowStride, w, h)
+        // + the same axis-swap mapping and emits onStats to JS. Hand it the Y
+        // plus the U/V chroma planes so the quality metric is colour-aware (U
+        // and V share rowStride/pixelStride in YUV_420_888).
+        if (analyzer != null) {
+            val uPlane = proxy.planes[1]
+            val vPlane = proxy.planes[2]
+            analyzer.onFrameNative(
+                yPlane.buffer,
+                yPlane.rowStride,
+                uPlane.buffer,
+                vPlane.buffer,
+                uPlane.rowStride,
+                uPlane.pixelStride,
+                w,
+                h,
+            )
+        }
     }
 
     private fun analyzeRoiToCode(

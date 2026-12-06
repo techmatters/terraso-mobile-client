@@ -10,6 +10,15 @@ export type RoiLumaStats = {
   count: number;
 };
 
+export type RoiColorStats = {
+  // Sum of the per-channel RGB variances (var R + var G + var B) in 8-bit sRGB,
+  // 0..195075 — the colour-aware uniformity metric shared with the JS
+  // colorVarianceRgba (see src/model/color/quality.ts).
+  variance: number;
+  // Y pixels sampled (0 if the ROI is entirely outside the plane).
+  count: number;
+};
+
 /**
  * Nitro-hosted per-ROI Y-plane analyzer for the phase-8 real-time overlay
  * on iOS. Callers (a vision-camera worklet inside RawCameraView) hand
@@ -38,4 +47,21 @@ export interface FrameAnalyzer
     roiW: number,
     roiH: number,
   ): RoiLumaStats;
+
+  // Colour-aware variant. `cbcrPlane` is the iOS biplanar interleaved CbCr
+  // plane (planes[1]); the native side reads Cb at byte 0 and Cr at byte 1 of
+  // each chroma sample (pixel stride 2). ROI coords are in Y-plane pixels (same
+  // as analyzeYPlane); chroma is resolved at half resolution internally.
+  analyzeColor(
+    yPlane: ArrayBuffer,
+    yRowStride: number,
+    cbcrPlane: ArrayBuffer,
+    cbcrRowStride: number,
+    planeWidth: number,
+    planeHeight: number,
+    roiX: number,
+    roiY: number,
+    roiW: number,
+    roiH: number,
+  ): RoiColorStats;
 }

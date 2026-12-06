@@ -46,6 +46,12 @@ import {
   Text,
 } from 'terraso-mobile-client/components/NativeBaseAdapters';
 import {SafeScrollViewWithFab} from 'terraso-mobile-client/components/safeview/SafeScrollViewWithFab';
+import {
+  colorVarianceRgba,
+  isBadQuality,
+  QUALITY_BAD_COLOR,
+  QUALITY_GOOD_COLOR,
+} from 'terraso-mobile-client/model/color/quality';
 import {AppBar} from 'terraso-mobile-client/navigation/components/AppBar';
 import {ScreenScaffold} from 'terraso-mobile-client/screens/ScreenScaffold';
 
@@ -69,9 +75,10 @@ export type CropResult = {
 type Dimensions = {width: number; height: number};
 
 // Live ROI-quality outline (mirrors the preview camera's green/red boxes): the
-// luma variance of the current crop region, thresholded. Below = uniform enough
-// (green); above = too much contrast / shadow in the region (red).
-export const QUALITY_VARIANCE_THRESHOLD = 500;
+// colour variance of the current crop region, thresholded. Below = uniform
+// enough (green); above = too much contrast / two materials in the region
+// (red). Metric + threshold are shared with every other quality surface — see
+// model/color/quality.
 // Longest edge of the downscaled copy the variance is sampled from, and the
 // min interval between evaluations while dragging.
 const QUALITY_SAMPLE_DIM = 160;
@@ -79,33 +86,17 @@ const QUALITY_EVAL_INTERVAL_MS = 80;
 
 type Sample = {data: Uint8Array; width: number; height: number};
 
-// Luma variance of the crop region within the downscaled sample.
+// Colour variance (var R + var G + var B) of the crop region within the
+// downscaled sample. colorVarianceRgba clamps the rect to the sample bounds and
+// returns null when nothing is sampled.
 const regionVariance = (sample: Sample, crop: Crop, sourceWidth: number) => {
   const scale = sample.width / sourceWidth;
-  const x0 = Math.max(0, Math.floor(crop.left * scale));
-  const y0 = Math.max(0, Math.floor(crop.top * scale));
-  const x1 = Math.min(sample.width, Math.ceil((crop.left + crop.size) * scale));
-  const y1 = Math.min(sample.height, Math.ceil((crop.top + crop.size) * scale));
-  let sum = 0;
-  let sumSq = 0;
-  let n = 0;
-  for (let y = y0; y < y1; y++) {
-    for (let x = x0; x < x1; x++) {
-      const o = (y * sample.width + x) * 4;
-      const luma =
-        0.299 * sample.data[o] +
-        0.587 * sample.data[o + 1] +
-        0.114 * sample.data[o + 2];
-      sum += luma;
-      sumSq += luma * luma;
-      n += 1;
-    }
-  }
-  if (n === 0) {
-    return null;
-  }
-  const mean = sum / n;
-  return sumSq / n - mean * mean;
+  return colorVarianceRgba(sample.data, sample.width, sample.height, {
+    x0: crop.left * scale,
+    y0: crop.top * scale,
+    x1: (crop.left + crop.size) * scale,
+    y1: (crop.top + crop.size) * scale,
+  });
 };
 
 const minDim = (dimensions: Dimensions) => {
@@ -152,7 +143,7 @@ export const ColorCropScreen = ({
   const start = useSharedValue<Crop>(initialCropValue);
 
   // Live ROI-quality outline. A downscaled copy of the photo is decoded once;
-  // the crop region's luma variance is re-evaluated (throttled) as the user
+  // the crop region's colour variance is re-evaluated (throttled) as the user
   // drags, colouring the frame green/red.
   const [quality, setQuality] = useState<'ok' | 'bad' | undefined>(undefined);
   const sampleRef = useRef<Sample | null>(null);
@@ -170,11 +161,7 @@ export const ColorCropScreen = ({
       }
       const variance = regionVariance(sample, c, photo.width);
       setQuality(
-        variance == null
-          ? undefined
-          : variance < QUALITY_VARIANCE_THRESHOLD
-            ? 'ok'
-            : 'bad',
+        variance == null ? undefined : isBadQuality(variance) ? 'bad' : 'ok',
       );
     },
     [photo.width],
@@ -323,9 +310,9 @@ export const ColorCropScreen = ({
       borderStyle: quality === 'bad' ? ('dashed' as const) : ('solid' as const),
       borderColor:
         quality === 'ok'
-          ? '#22ee22'
+          ? QUALITY_GOOD_COLOR
           : quality === 'bad'
-            ? '#ee2222'
+            ? QUALITY_BAD_COLOR
             : 'transparent',
     },
   ];

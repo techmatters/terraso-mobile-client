@@ -51,16 +51,21 @@ export type LinearRgb = {r: number; g: number; b: number};
 export type LinearRgbReduced = {mean: LinearRgb; dominant: LinearRgb};
 
 /**
- * Per-ROI live stats emitted by an analyzer while framing. These are
- * Y-plane (luma) stats — a *framing-quality* signal, NOT color. The
- * authoritative color is always the post-capture RAW decode (decodeRois).
+ * Per-ROI live stats emitted by an analyzer while framing. A *framing-quality*
+ * signal — "is this box on one uniform patch?" — NOT a colour measurement. The
+ * authoritative colour is always the post-capture RAW decode (decodeRois).
+ *
+ * `variance` is the colour-aware uniformity metric: the sum of the per-channel
+ * RGB variances (var R + var G + var B) over the ROI, matching the JS
+ * colorVarianceRgba so the live and post-capture indicators agree. See
+ * model/color/quality.
  */
 export type RoiStats = {
   /** Index into the analyzer's configured ROIs. */
   roi: number;
-  /** Mean luma over the ROI (0..255). */
+  /** Mean luma over the ROI (0..255); 0 when only colour variance is computed. */
   mean: number;
-  /** Luma variance — low = uniform/well-framed (drives red/green feedback). */
+  /** Colour variance — low = uniform (green); high drives the red/dashed box. */
   variance: number;
 };
 

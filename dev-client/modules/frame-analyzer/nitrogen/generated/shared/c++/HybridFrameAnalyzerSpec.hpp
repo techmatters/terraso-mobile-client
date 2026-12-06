@@ -15,9 +15,12 @@
 
 // Forward declaration of `RoiLumaStats` to properly resolve imports.
 namespace margelo::nitro::frameanalyzer { struct RoiLumaStats; }
+// Forward declaration of `RoiColorStats` to properly resolve imports.
+namespace margelo::nitro::frameanalyzer { struct RoiColorStats; }
 
 #include "RoiLumaStats.hpp"
 #include <NitroModules/ArrayBuffer.hpp>
+#include "RoiColorStats.hpp"
 
 namespace margelo::nitro::frameanalyzer {
 
@@ -51,6 +54,7 @@ namespace margelo::nitro::frameanalyzer {
     public:
       // Methods
       virtual RoiLumaStats analyzeYPlane(const std::shared_ptr<ArrayBuffer>& yPlane, double rowStride, double planeWidth, double planeHeight, double roiX, double roiY, double roiW, double roiH) = 0;
+      virtual RoiColorStats analyzeColor(const std::shared_ptr<ArrayBuffer>& yPlane, double yRowStride, const std::shared_ptr<ArrayBuffer>& cbcrPlane, double cbcrRowStride, double planeWidth, double planeHeight, double roiX, double roiY, double roiW, double roiH) = 0;
 
     protected:
       // Hybrid Setup

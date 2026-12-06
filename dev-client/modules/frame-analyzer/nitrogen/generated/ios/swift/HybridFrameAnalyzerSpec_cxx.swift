@@ -135,4 +135,16 @@ open class HybridFrameAnalyzerSpec_cxx {
       return bridge.create_Result_RoiLumaStats_(__exceptionPtr)
     }
   }
+  
+  @inline(__always)
+  public final func analyzeColor(yPlane: ArrayBuffer, yRowStride: Double, cbcrPlane: ArrayBuffer, cbcrRowStride: Double, planeWidth: Double, planeHeight: Double, roiX: Double, roiY: Double, roiW: Double, roiH: Double) -> bridge.Result_RoiColorStats_ {
+    do {
+      let __result = try self.__implementation.analyzeColor(yPlane: yPlane, yRowStride: yRowStride, cbcrPlane: cbcrPlane, cbcrRowStride: cbcrRowStride, planeWidth: planeWidth, planeHeight: planeHeight, roiX: roiX, roiY: roiY, roiW: roiW, roiH: roiH)
+      let __resultCpp = __result
+      return bridge.create_Result_RoiColorStats_(__resultCpp)
+    } catch (let __error) {
+      let __exceptionPtr = __error.toCpp()
+      return bridge.create_Result_RoiColorStats_(__exceptionPtr)
+    }
+  }
 }

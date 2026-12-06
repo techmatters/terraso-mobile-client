@@ -15,6 +15,7 @@ namespace margelo::nitro::frameanalyzer {
     // load custom methods/properties
     registerHybrids(this, [](Prototype& prototype) {
       prototype.registerHybridMethod("analyzeYPlane", &HybridFrameAnalyzerSpec::analyzeYPlane);
+      prototype.registerHybridMethod("analyzeColor", &HybridFrameAnalyzerSpec::analyzeColor);
     });
   }
 

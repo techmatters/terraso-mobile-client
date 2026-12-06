@@ -28,6 +28,28 @@ void frameAnalyzerAnalyzeYPlane(
     double* outVariance,
     double* outCount);
 
+// Colour-variance bridge over analyzeRoiColor. See frame_analyzer.h for the
+// metric (sum of per-channel RGB variance) and the (uvRowStride, uvPixelStride)
+// chroma-layout convention. For the common iOS biplanar CbCr plane pass
+// uPlane = cbcrBase, vPlane = cbcrBase + 1, uvPixelStride = 2. `outVariance` /
+// `outCount` are doubles so the Swift call site can hand them straight into a
+// Nitro-generated struct whose fields are `Double`.
+void frameAnalyzerAnalyzeColor(
+    const uint8_t* yPlane,
+    size_t yRowStride,
+    const uint8_t* uPlane,
+    const uint8_t* vPlane,
+    size_t uvRowStride,
+    size_t uvPixelStride,
+    uint32_t planeWidth,
+    uint32_t planeHeight,
+    int32_t roiX,
+    int32_t roiY,
+    int32_t roiW,
+    int32_t roiH,
+    double* outVariance,
+    double* outCount);
+
 #ifdef __cplusplus
 }
 #endif

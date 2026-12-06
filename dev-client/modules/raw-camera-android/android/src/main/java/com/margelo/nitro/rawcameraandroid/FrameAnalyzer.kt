@@ -34,4 +34,32 @@ object FrameAnalyzer {
         roiH: Int,
         out: DoubleArray,
     )
+
+    // Populated by nativeAnalyzeColor. The colour analyzer returns only the
+    // colour variance + sampled count (no mean), so a DoubleArray(2) suffices.
+    const val OUT_COLOR_VARIANCE = 0
+    const val OUT_COLOR_COUNT = 1
+
+    // Colour-aware variant: reads the Y plane plus the U and V chroma planes
+    // (YUV_420_888 — each with its own rowStride + pixelStride) and returns the
+    // shared colour-variance metric (var R + var G + var B). ROI is in Y-plane
+    // pixels; chroma is resolved at half resolution natively. All three buffers
+    // must be direct (CameraX Image.Plane.buffer always is). `out` is a reusable
+    // DoubleArray(2): [variance, count].
+    @JvmStatic
+    external fun nativeAnalyzeColor(
+        yPlane: ByteBuffer,
+        yRowStride: Int,
+        uPlane: ByteBuffer,
+        vPlane: ByteBuffer,
+        uvRowStride: Int,
+        uvPixelStride: Int,
+        planeWidth: Int,
+        planeHeight: Int,
+        roiX: Int,
+        roiY: Int,
+        roiW: Int,
+        roiH: Int,
+        out: DoubleArray,
+    )
 }

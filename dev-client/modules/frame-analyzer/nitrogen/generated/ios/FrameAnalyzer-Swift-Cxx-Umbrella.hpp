@@ -10,11 +10,14 @@
 // Forward declarations of C++ defined types
 // Forward declaration of `HybridFrameAnalyzerSpec` to properly resolve imports.
 namespace margelo::nitro::frameanalyzer { class HybridFrameAnalyzerSpec; }
+// Forward declaration of `RoiColorStats` to properly resolve imports.
+namespace margelo::nitro::frameanalyzer { struct RoiColorStats; }
 // Forward declaration of `RoiLumaStats` to properly resolve imports.
 namespace margelo::nitro::frameanalyzer { struct RoiLumaStats; }
 
 // Include C++ defined types
 #include "HybridFrameAnalyzerSpec.hpp"
+#include "RoiColorStats.hpp"
 #include "RoiLumaStats.hpp"
 #include <NitroModules/ArrayBuffer.hpp>
 #include <NitroModules/Result.hpp>

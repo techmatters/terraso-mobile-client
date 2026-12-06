@@ -132,3 +132,106 @@ void analyzeRoiLuma(
   out->variance = variance;
   out->count = count;
 }
+
+namespace {
+
+// BT.601 full-range YUV->RGB, clamped to 0..255. Exact coefficients don't
+// matter for a variance metric (any fixed linear map preserves "is this region
+// uniform?"), so a single standard conversion is fine for all cameras.
+inline void yuvToRgb(
+    int32_t y, int32_t u, int32_t v, int32_t& r, int32_t& g, int32_t& b) {
+  const int32_t c = y;
+  const int32_t d = u - 128;
+  const int32_t e = v - 128;
+  // Fixed-point (×256) to stay in integer math.
+  r = (256 * c + 359 * e) >> 8;
+  g = (256 * c - 88 * d - 183 * e) >> 8;
+  b = (256 * c + 454 * d) >> 8;
+  r = std::clamp(r, 0, 255);
+  g = std::clamp(g, 0, 255);
+  b = std::clamp(b, 0, 255);
+}
+
+}  // namespace
+
+void analyzeRoiColor(
+    const uint8_t* yPlane,
+    size_t yRowStride,
+    const uint8_t* uPlane,
+    const uint8_t* vPlane,
+    size_t uvRowStride,
+    size_t uvPixelStride,
+    uint32_t planeWidth,
+    uint32_t planeHeight,
+    int32_t roiX,
+    int32_t roiY,
+    int32_t roiW,
+    int32_t roiH,
+    RoiColorStats* out) {
+  out->variance = 0.0;
+  out->count = 0;
+
+  if (!yPlane || yRowStride == 0 || planeWidth == 0 || planeHeight == 0) {
+    return;
+  }
+  const bool haveChroma = uPlane && vPlane && uvRowStride > 0;
+
+  // Clamp ROI to the plane (same handling as analyzeRoiLuma).
+  int32_t x0 = std::max<int32_t>(0, roiX);
+  int32_t y0 = std::max<int32_t>(0, roiY);
+  int32_t x1 =
+      std::min<int32_t>(static_cast<int32_t>(planeWidth), roiX + roiW);
+  int32_t y1 =
+      std::min<int32_t>(static_cast<int32_t>(planeHeight), roiY + roiH);
+  if (x1 <= x0 || y1 <= y0) {
+    return;
+  }
+
+  // 64-bit accumulators: each term is <= 255 (sum) or 65025 (sumSq); even a
+  // full 4K ROI (~8M px) stays well within u64.
+  uint64_t sumR = 0, sumG = 0, sumB = 0;
+  uint64_t sqR = 0, sqG = 0, sqB = 0;
+  uint64_t count = 0;
+
+  for (int32_t y = y0; y < y1; ++y) {
+    const uint8_t* yRow = yPlane + static_cast<size_t>(y) * yRowStride;
+    const size_t uvRowBase =
+        haveChroma ? static_cast<size_t>(y >> 1) * uvRowStride : 0;
+    for (int32_t x = x0; x < x1; ++x) {
+      int32_t u = 128;
+      int32_t v = 128;
+      if (haveChroma) {
+        const size_t uvOff =
+            uvRowBase + static_cast<size_t>(x >> 1) * uvPixelStride;
+        u = uPlane[uvOff];
+        v = vPlane[uvOff];
+      }
+      int32_t r, g, b;
+      yuvToRgb(yRow[x], u, v, r, g, b);
+      sumR += static_cast<uint32_t>(r);
+      sumG += static_cast<uint32_t>(g);
+      sumB += static_cast<uint32_t>(b);
+      sqR += static_cast<uint32_t>(r * r);
+      sqG += static_cast<uint32_t>(g * g);
+      sqB += static_cast<uint32_t>(b * b);
+      ++count;
+    }
+  }
+
+  if (count == 0) {
+    return;
+  }
+  const double n = static_cast<double>(count);
+  const double mR = static_cast<double>(sumR) / n;
+  const double mG = static_cast<double>(sumG) / n;
+  const double mB = static_cast<double>(sumB) / n;
+  double vR = static_cast<double>(sqR) / n - mR * mR;
+  double vG = static_cast<double>(sqG) / n - mG * mG;
+  double vB = static_cast<double>(sqB) / n - mB * mB;
+  if (vR < 0.0) vR = 0.0;
+  if (vG < 0.0) vG = 0.0;
+  if (vB < 0.0) vB = 0.0;
+
+  out->variance = vR + vG + vB;
+  out->count = static_cast<uint32_t>(count);
+}
