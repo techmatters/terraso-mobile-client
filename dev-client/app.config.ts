@@ -204,7 +204,7 @@ const withPostHogSwiftInterfaceFix = (modConfig: ExpoConfig): ExpoConfig =>
 const defaultConfig: ExpoConfig = {
   name: 'LandPKS Soil ID',
   slug: 'landpks',
-  version: '1.4.9',
+  version: '1.4.10',
   // newArchEnabled removed as of SDK 55 — new arch is always on now.
   orientation: 'portrait',
   splash: {
