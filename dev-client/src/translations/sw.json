@@ -2,10 +2,12 @@
     "welcome": {
         "title": "Karibu kwenye LandPKS Soil ID",
         "version_includes": {
-            "title": "Mapya katika toleo la {{version}}:",
+            "title": "Nini kipya katika toleo hili?",
             "bullet_1": "Swichi zimefanywa kuonekana vizuri zaidi na kufanana katika mifumo yote ya uendeshaji",
             "bullet_2": "Imerekebishwa hitilafu katika kuunda eneo kutoka kwenye kidirisha cha mahali pa muda",
-            "bullet_3": "Imerekebishwa hitilafu iliyosababisha mwinuko kushindwa kupatikana mara nyingine"
+            "bullet_3": "Imerekebishwa hitilafu iliyosababisha mwinuko kushindwa kupatikana mara nyingine",
+            "bullet_4": "Tumebadilisha jinsi Algoriti ya Soil ID inavyohesabu alama za sifa za udongo kutokana na uchunguzi wa mtumiaji wa mteremko, umbile, kiasi cha vipande vya mwamba, na rangi.",
+            "bullet_5": "Inatumia seva ya uzalishaji"
         },
         "soil_id_changes": {
             "title": "Mabadiliko katika Algoriti ya Soil ID",
