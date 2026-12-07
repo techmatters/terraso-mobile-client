@@ -48,5 +48,6 @@ export const DngDecoderHybrid = {
   readPreviewRgb: jest.fn(),
   readPreviewRgbPhoto: jest.fn(),
   decodePhotoRois: jest.fn(() => []),
+  decodePhotoRoiHistogram: jest.fn(() => []),
   extractDngPreviewJpeg: jest.fn(() => '/mock-preview.jpg'),
 };

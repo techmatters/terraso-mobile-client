@@ -63,6 +63,7 @@ namespace margelo::nitro::dngdecoder {
     PreviewRgb readPreviewRgb(const std::string& dngPath, double maxDim) override;
     PreviewRgb readPreviewRgbPhoto(const std::string& imagePath, double maxDim) override;
     std::vector<LinearRgb> decodePhotoRois(const std::string& imagePath, const std::vector<Roi>& rois) override;
+    std::vector<HistogramBucket> decodePhotoRoiHistogram(const std::string& imagePath, const Roi& roi, double paletteSize) override;
     std::string extractDngPreviewJpeg(const std::string& dngPath) override;
 
   private:

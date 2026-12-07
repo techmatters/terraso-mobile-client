@@ -166,6 +166,14 @@ namespace margelo::nitro::dngdecoder {
       auto __value = std::move(__result.value());
       return __value;
     }
+    inline std::vector<HistogramBucket> decodePhotoRoiHistogram(const std::string& imagePath, const Roi& roi, double paletteSize) override {
+      auto __result = _swiftPart.decodePhotoRoiHistogram(imagePath, std::forward<decltype(roi)>(roi), std::forward<decltype(paletteSize)>(paletteSize));
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+      auto __value = std::move(__result.value());
+      return __value;
+    }
     inline std::string extractDngPreviewJpeg(const std::string& dngPath) override {
       auto __result = _swiftPart.extractDngPreviewJpeg(dngPath);
       if (__result.hasError()) [[unlikely]] {

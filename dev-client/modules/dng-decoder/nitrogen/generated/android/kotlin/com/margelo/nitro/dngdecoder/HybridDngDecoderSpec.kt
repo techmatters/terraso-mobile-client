@@ -66,6 +66,10 @@ abstract class HybridDngDecoderSpec: HybridObject() {
   
   @DoNotStrip
   @Keep
+  abstract fun decodePhotoRoiHistogram(imagePath: String, roi: Roi, paletteSize: Double): Array<HistogramBucket>
+  
+  @DoNotStrip
+  @Keep
   abstract fun extractDngPreviewJpeg(dngPath: String): String
 
   // Default implementation of `HybridObject.toString()`

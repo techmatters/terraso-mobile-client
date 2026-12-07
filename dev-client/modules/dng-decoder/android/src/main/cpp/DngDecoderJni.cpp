@@ -4,6 +4,8 @@
 
 #include <jni.h>
 
+#include <array>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -18,6 +20,22 @@ jstring toJavaString(JNIEnv* env, const char* s) {
 void setErrorSlot(JNIEnv* env, jobjectArray errArr, const char* msg) {
   if (!errArr || !msg) return;
   env->SetObjectArrayElement(errArr, 0, toJavaString(env, msg));
+}
+
+// sRGB(0..255) → linear-sRGB lookup, built once. The photo histogram feeds the
+// C++ median-cut the same linear floats the RAW/CIRAWFilter path produces, so
+// the palette is colour-space-consistent across formats.
+const std::array<float, 256>& srgbToLinearLut() {
+  static const std::array<float, 256> lut = [] {
+    std::array<float, 256> t{};
+    for (int i = 0; i < 256; ++i) {
+      const float c = static_cast<float>(i) / 255.0f;
+      t[i] = c <= 0.04045f ? c / 12.92f
+                           : std::pow((c + 0.055f) / 1.055f, 2.4f);
+    }
+    return t;
+  }();
+  return lut;
 }
 
 }  // namespace
@@ -129,6 +147,57 @@ Java_com_margelo_nitro_dngdecoder_HybridDngDecoder_nativeDecodeDngRoiHistogram(
   env->ReleaseStringUTFChars(jpath, cpath);
   if (!ok) {
     setErrorSlot(env, jerr, errPtr);
+    return JNI_FALSE;
+  }
+  env->SetDoubleArrayRegion(joutMeanR, 0, n, mR.data());
+  env->SetDoubleArrayRegion(joutMeanG, 0, n, mG.data());
+  env->SetDoubleArrayRegion(joutMeanB, 0, n, mB.data());
+  env->SetDoubleArrayRegion(joutCount, 0, n, cnt.data());
+  jint nOut[1] = {n};
+  env->SetIntArrayRegion(joutN, 0, 1, nOut);
+  return JNI_TRUE;
+}
+
+// Photo histogram: the caller (Kotlin) has already decoded + cropped + optional
+// downscaled the ROI to ARGB_8888 pixels (sRGB). We convert to linear-sRGB and
+// run the same median-cut as the DNG path, so the palette is format-agnostic.
+// `pixels` is `count` ARGB ints (0xAARRGGBB); alpha is ignored.
+JNIEXPORT jboolean JNICALL
+Java_com_margelo_nitro_dngdecoder_HybridDngDecoder_nativeDecodePhotoRoiHistogram(
+    JNIEnv* env, jobject /*thiz*/, jintArray jpixels, jint jcount,
+    jint jmaxColors, jdoubleArray joutMeanR, jdoubleArray joutMeanG,
+    jdoubleArray joutMeanB, jdoubleArray joutCount, jintArray joutN,
+    jobjectArray jerr) {
+  const int32_t count = jcount;
+  const int32_t maxColors = jmaxColors;
+  if (count <= 0 || maxColors <= 0) {
+    setErrorSlot(env, jerr, "decodePhotoRoiHistogram: empty ROI");
+    return JNI_FALSE;
+  }
+
+  const std::array<float, 256>& lut = srgbToLinearLut();
+  jint* px = env->GetIntArrayElements(jpixels, nullptr);
+  if (!px) {
+    setErrorSlot(env, jerr, "decodePhotoRoiHistogram: null pixel buffer");
+    return JNI_FALSE;
+  }
+  std::vector<float> rgb(static_cast<size_t>(count) * 3);
+  for (int32_t i = 0; i < count; ++i) {
+    const uint32_t argb = static_cast<uint32_t>(px[i]);
+    rgb[i * 3] = lut[(argb >> 16) & 0xFF];
+    rgb[i * 3 + 1] = lut[(argb >> 8) & 0xFF];
+    rgb[i * 3 + 2] = lut[argb & 0xFF];
+  }
+  env->ReleaseIntArrayElements(jpixels, px, JNI_ABORT);
+
+  std::vector<double> mR(maxColors), mG(maxColors), mB(maxColors);
+  std::vector<double> cnt(maxColors);
+  int32_t n = 0;
+  const bool ok = dngDecoderPaletteLinearRgb(
+      rgb.data(), count, maxColors, mR.data(), mG.data(), mB.data(), cnt.data(),
+      &n);
+  if (!ok) {
+    setErrorSlot(env, jerr, "decodePhotoRoiHistogram: paletteLinearRgb failed");
     return JNI_FALSE;
   }
   env->SetDoubleArrayRegion(joutMeanR, 0, n, mR.data());

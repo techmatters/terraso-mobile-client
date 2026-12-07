@@ -26,6 +26,7 @@ import {
   histogramFromImage,
   keptAverageFromBuckets,
 } from 'terraso-mobile-client/model/color/dominantHistogram';
+import {photoHistogramBuckets} from 'terraso-mobile-client/model/color/photoColorAnalysis';
 import type {LinearRgb} from 'terraso-mobile-client/model/rawColor/types';
 
 // Full-resolution region measurement. The dominant-colour reducer (and the
@@ -137,9 +138,10 @@ const keptAverageFromJpeg = (base64: string): LinearRgb => {
 // runs the C++ median-cut — vastly faster than decoding a preview in JS and
 // running quantize on the JS thread.
 //
-// Non-RAW: still pure JS (one source crop per ROI → jpeg decode → median-cut).
-// Full-res here is slow; a native photo-ROI decoder is the follow-up if the
-// gallery/file path needs it.
+// Non-RAW: the NATIVE photo decoder (decodePhotoRoiHistogram) runs the same
+// full-res C++ median-cut as the RAW path. Falls back to the pure-JS jpeg path
+// (source crop → jpeg decode → median-cut) when native is unavailable (Android
+// < API 28) or can't open the uri (e.g. a content:// pick).
 export const measuredLinearFullRes = async (
   src: RegionSource,
   referenceRoi: AnalysisRoi,
@@ -151,6 +153,33 @@ export const measuredLinearFullRes = async (
       rois: [referenceRoi, soilRoi],
       paletteSize: DEFAULT_PALETTE_SIZE,
     });
+    return {
+      reference: keptAverageFromBuckets(refBuckets),
+      soil: keptAverageFromBuckets(soilBuckets),
+    };
+  }
+
+  // Non-RAW: try the NATIVE photo histogram (same C++ median-cut as the RAW
+  // path) first, so the measurement is full-res + fast and byte-compatible with
+  // the editor. Falls back to the pure-JS jpeg path when the native photo
+  // decoder is unavailable (Android < API 28) or can't open the uri.
+  const [refBuckets, soilBuckets] = await Promise.all([
+    photoHistogramBuckets({
+      photoUri: src.uri,
+      roi: referenceRoi,
+      width: src.width,
+      height: src.height,
+      paletteSize: DEFAULT_PALETTE_SIZE,
+    }),
+    photoHistogramBuckets({
+      photoUri: src.uri,
+      roi: soilRoi,
+      width: src.width,
+      height: src.height,
+      paletteSize: DEFAULT_PALETTE_SIZE,
+    }),
+  ]);
+  if (refBuckets && soilBuckets) {
     return {
       reference: keptAverageFromBuckets(refBuckets),
       soil: keptAverageFromBuckets(soilBuckets),

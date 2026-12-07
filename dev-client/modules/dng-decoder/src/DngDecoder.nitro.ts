@@ -158,6 +158,24 @@ export interface DngDecoder
   decodePhotoRois(imagePath: string, rois: Roi[]): LinearRgb[];
 
   /**
+   * Photo-file (JPEG / HEIC / PNG) twin of decodeDngRoiHistogram: the full
+   * median-cut palette of one ROI for the dominant-colour editor + the default
+   * measurement, computed natively at full resolution. `roi` is in pixels of
+   * the ORIENTED image (same space decodePhotoRois uses) — i.e. fractional ROI
+   * × the display photo's width/height. iOS loads via CIImage (orientation
+   * baked in) and runs the shared C++ median-cut; Android decodes via
+   * ImageDecoder (API 28+; throws below that so callers fall back to the JS
+   * jpeg path), crops the ROI, converts sRGB→linear and runs the same C++
+   * median-cut. Same photo-pipeline caveat as readPreviewRgbPhoto (pixels are
+   * already ISP-processed).
+   */
+  decodePhotoRoiHistogram(
+    imagePath: string,
+    roi: Roi,
+    paletteSize: number,
+  ): HistogramBucket[];
+
+  /**
    * Extract the embedded Apple-processed JPEG preview from an iOS
    * DNG and save it as a sibling file with the same stem and `.jpg`
    * extension. iOS DNGs from AVCapturePhoto embed a full-resolution

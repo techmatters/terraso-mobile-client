@@ -186,6 +186,20 @@ namespace margelo::nitro::dngdecoder {
       return __vector;
     }(__result);
   }
+  std::vector<HistogramBucket> JHybridDngDecoderSpec::decodePhotoRoiHistogram(const std::string& imagePath, const Roi& roi, double paletteSize) {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<jni::JArrayClass<JHistogramBucket>>(jni::alias_ref<jni::JString> /* imagePath */, jni::alias_ref<JRoi> /* roi */, double /* paletteSize */)>("decodePhotoRoiHistogram");
+    auto __result = method(_javaPart, jni::make_jstring(imagePath), JRoi::fromCpp(roi), paletteSize);
+    return [&](auto&& __input) {
+      size_t __size = __input->size();
+      std::vector<HistogramBucket> __vector;
+      __vector.reserve(__size);
+      for (size_t __i = 0; __i < __size; __i++) {
+        auto __element = __input->getElement(__i);
+        __vector.push_back(__element->toCpp());
+      }
+      return __vector;
+    }(__result);
+  }
   std::string JHybridDngDecoderSpec::extractDngPreviewJpeg(const std::string& dngPath) {
     static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<jni::JString>(jni::alias_ref<jni::JString> /* dngPath */)>("extractDngPreviewJpeg");
     auto __result = method(_javaPart, jni::make_jstring(dngPath));

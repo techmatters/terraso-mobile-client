@@ -257,6 +257,24 @@ open class HybridDngDecoderSpec_cxx {
   }
   
   @inline(__always)
+  public final func decodePhotoRoiHistogram(imagePath: std.string, roi: Roi, paletteSize: Double) -> bridge.Result_std__vector_HistogramBucket__ {
+    do {
+      let __result = try self.__implementation.decodePhotoRoiHistogram(imagePath: String(imagePath), roi: roi, paletteSize: paletteSize)
+      let __resultCpp = { () -> bridge.std__vector_HistogramBucket_ in
+        var __vector = bridge.create_std__vector_HistogramBucket_(__result.count)
+        for __item in __result {
+          __vector.push_back(__item)
+        }
+        return __vector
+      }()
+      return bridge.create_Result_std__vector_HistogramBucket__(__resultCpp)
+    } catch (let __error) {
+      let __exceptionPtr = __error.toCpp()
+      return bridge.create_Result_std__vector_HistogramBucket__(__exceptionPtr)
+    }
+  }
+  
+  @inline(__always)
   public final func extractDngPreviewJpeg(dngPath: std.string) -> bridge.Result_std__string_ {
     do {
       let __result = try self.__implementation.extractDngPreviewJpeg(dngPath: String(dngPath))

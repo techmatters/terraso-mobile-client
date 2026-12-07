@@ -595,6 +595,39 @@ class HybridDngDecoder: HybridDngDecoderSpec {
     return try decodeRoisFromCIImage(ciImage, rois: rois, tag: "decodePhotoRois")
   }
 
+  // Photo twin of decodeDngRoiHistogram: load the (orientation-baked) photo as a
+  // CIImage, crop the ROI in linear-sRGB working space, and run the shared C++
+  // median-cut via the `palette` helper. Byte-for-byte the same histogram shape
+  // as the RAW path, so the editor + measurement are format-agnostic.
+  func decodePhotoRoiHistogram(
+    imagePath: String, roi: Roi, paletteSize: Double
+  ) throws -> [HistogramBucket] {
+    let url = URL(fileURLWithPath: stripFileScheme(imagePath))
+    guard let ciImage = loadPhotoCIImage(url: url) else {
+      throw RuntimeError.error(
+        withMessage: "CIImage could not open photo at \(url.path)")
+    }
+    let extent = ciImage.extent
+    guard let linearSpace = CGColorSpace(name: CGColorSpace.linearSRGB) else {
+      throw RuntimeError.error(withMessage: "linearSRGB color space unavailable")
+    }
+    let context = CIContext(options: [
+      .workingColorSpace: linearSpace,
+      .outputColorSpace: linearSpace,
+    ])
+    // ROI top-left origin → CoreImage bottom-left origin (same as the RAW and
+    // photo reduced decoders).
+    let cropRect = CGRect(
+      x: extent.minX + CGFloat(roi.x),
+      y: extent.maxY - CGFloat(roi.y + roi.h),
+      width: CGFloat(roi.w),
+      height: CGFloat(roi.h))
+    let cropped = ciImage.cropped(to: cropRect)
+    return try palette(
+      of: cropped, context: context, linearSpace: linearSpace,
+      maxColors: Int(paletteSize))
+  }
+
   // Photo-file variant of readPreviewRgb. Same shape (interleaved
   // 3-byte-per-pixel sRGB, sourceWidth/Height back-annotated) so
   // callers can share downstream code. Caveat: photo pixels are

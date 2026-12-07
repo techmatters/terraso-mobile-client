@@ -60,6 +60,7 @@ import {
   histogramFromNativeBuckets,
   type RoiHistogram,
 } from 'terraso-mobile-client/model/color/dominantHistogram';
+import {photoHistogramBuckets} from 'terraso-mobile-client/model/color/photoColorAnalysis';
 import {
   colorVarianceRgba,
   isBadQuality,
@@ -286,13 +287,31 @@ export const CombinedColorScreen = ({
                 decodeBase64Jpg(thumbBase64),
               )
           : roi
-            ? async () =>
-                jpegHistogram(
+            ? async () => {
+                // Non-RAW: native photo histogram (same C++ median-cut as RAW),
+                // with the thumbnail for the mask preview — mirrors the DNG
+                // branch. Falls back to the JS jpeg crop when native photo
+                // decoding is unavailable (Android < API 28) or fails.
+                const buckets = await photoHistogramBuckets({
+                  photoUri: photo.uri,
+                  roi,
+                  width: photo.width,
+                  height: photo.height,
+                  paletteSize: DEFAULT_PALETTE_SIZE,
+                });
+                if (buckets) {
+                  return histogramFromNativeBuckets(
+                    buckets,
+                    decodeBase64Jpg(thumbBase64),
+                  );
+                }
+                return jpegHistogram(
                   await regionFullResCropBase64(
                     {uri: photo.uri, width: photo.width, height: photo.height},
                     roi,
                   ),
-                )
+                );
+              }
             : async () => jpegHistogram(thumbBase64);
       // Store the loader itself (useState treats a bare function as an updater,
       // so wrap it).

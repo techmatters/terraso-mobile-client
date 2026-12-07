@@ -1,6 +1,8 @@
 package com.margelo.nitro.dngdecoder
 
 import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.Keep
@@ -8,6 +10,7 @@ import com.facebook.common.internal.DoNotStrip
 import com.margelo.nitro.NitroModules
 import java.io.File
 import java.io.FileOutputStream
+import kotlin.math.max
 
 @DoNotStrip
 @Keep
@@ -164,6 +167,87 @@ class HybridDngDecoder : HybridDngDecoderSpec() {
         )
     }
 
+    // Photo twin of decodeDngRoiHistogram. Decode the file (ImageDecoder applies
+    // EXIF orientation, so the bitmap matches the oriented display photo the ROI
+    // fractions came from), read the ROI's ARGB pixels — optionally downscaled so
+    // the long side is <= 4096, matching the iOS cap — and run the shared C++
+    // median-cut over the linear-sRGB pixels. API 28+ only; the caller falls back
+    // to the JS jpeg path below that (ImageDecoder is API 28).
+    override fun decodePhotoRoiHistogram(
+        imagePath: String,
+        roi: Roi,
+        paletteSize: Double,
+    ): Array<HistogramBucket> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            throw NotImplementedError(
+                "DngDecoder.decodePhotoRoiHistogram requires Android P (API 28)"
+            )
+        }
+        val path = imagePath.removePrefix("file://")
+        val source = ImageDecoder.createSource(File(path))
+        // getPixels() rejects hardware bitmaps, so force a software allocation.
+        val bitmap =
+            ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.isMutableRequired = false
+            }
+        try {
+            val x0 = roi.x.toInt().coerceIn(0, bitmap.width)
+            val y0 = roi.y.toInt().coerceIn(0, bitmap.height)
+            val x1 = (roi.x + roi.w).toInt().coerceIn(x0, bitmap.width)
+            val y1 = (roi.y + roi.h).toInt().coerceIn(y0, bitmap.height)
+            val w = x1 - x0
+            val h = y1 - y0
+            if (w <= 0 || h <= 0) {
+                throw RuntimeException("decodePhotoRoiHistogram: empty ROI")
+            }
+
+            val maxSide = 4096
+            val longSide = max(w, h)
+            val pixels: IntArray
+            val cw: Int
+            val ch: Int
+            if (longSide <= maxSide) {
+                cw = w
+                ch = h
+                pixels = IntArray(w * h)
+                bitmap.getPixels(pixels, 0, w, x0, y0, w, h)
+            } else {
+                val cropped = Bitmap.createBitmap(bitmap, x0, y0, w, h)
+                val s = maxSide.toFloat() / longSide
+                cw = max(1, (w * s).toInt())
+                ch = max(1, (h * s).toInt())
+                val scaled = Bitmap.createScaledBitmap(cropped, cw, ch, true)
+                if (scaled !== cropped) cropped.recycle()
+                pixels = IntArray(cw * ch)
+                scaled.getPixels(pixels, 0, cw, 0, 0, cw, ch)
+                scaled.recycle()
+            }
+
+            val k = paletteSize.toInt().coerceAtLeast(1)
+            val meanR = DoubleArray(k)
+            val meanG = DoubleArray(k)
+            val meanB = DoubleArray(k)
+            val count = DoubleArray(k)
+            val outN = IntArray(1)
+            val err = arrayOfNulls<String>(1)
+            val ok = nativeDecodePhotoRoiHistogram(
+                pixels, cw * ch, k, meanR, meanG, meanB, count, outN, err,
+            )
+            if (!ok) {
+                throw RuntimeException(err[0] ?: "photo histogram decode failed")
+            }
+            return Array(outN[0]) { i ->
+                HistogramBucket(
+                    mean = LinearRgb(r = meanR[i], g = meanG[i], b = meanB[i]),
+                    count = count[i],
+                )
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
     override fun extractDngPreviewJpeg(dngPath: String): String {
         // Android DNGs from DngCreator do not embed a full-resolution
         // JPEG preview the way iOS AVCapturePhoto DNGs do. When Android
@@ -287,6 +371,18 @@ class HybridDngDecoder : HybridDngDecoderSpec() {
     private external fun nativeDecodeDngRoiHistogram(
         path: String,
         roi: IntArray,       // [x, y, w, h]
+        maxColors: Int,
+        outMeanR: DoubleArray,   // all sized maxColors
+        outMeanG: DoubleArray,
+        outMeanB: DoubleArray,
+        outCount: DoubleArray,
+        outN: IntArray,          // out: [bucketCount]
+        errorOut: Array<String?>,
+    ): Boolean
+
+    private external fun nativeDecodePhotoRoiHistogram(
+        pixels: IntArray,    // ARGB_8888, cw*ch entries (already cropped/scaled)
+        count: Int,          // cw*ch
         maxColors: Int,
         outMeanR: DoubleArray,   // all sized maxColors
         outMeanG: DoubleArray,
