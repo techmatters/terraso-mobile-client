@@ -229,12 +229,14 @@ export const CombinedColorScreen = ({
 
   const onUseCamera = useCallback(
     () =>
+      // No forceRaw — honour the user's "use RAW when available" setting. When
+      // it's off, the capture is JPEG-only (no dngUri), so the whole flow
+      // (measurement + editor) takes the non-RAW photo path.
       navigation.navigate('PREVIEW_CAPTURE', {
         pitProps,
         mode: 'auto',
         destination: 'SOIL_INPUT_soilColor',
         guideControls: true,
-        forceRaw: true,
       }),
     [navigation, pitProps],
   );
