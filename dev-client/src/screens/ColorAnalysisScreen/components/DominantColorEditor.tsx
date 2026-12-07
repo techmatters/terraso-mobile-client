@@ -106,32 +106,11 @@ export const DominantColorEditor = ({
   useEffect(() => {
     let cancelled = false;
     const timer = setTimeout(() => {
-      const t0 = Date.now();
       loadHistogram()
         .then(h => {
           if (cancelled) {
             return;
           }
-          // TEMP debug timing + full histogram dump. Remove once the perf +
-          // palette behaviour are settled. The buckets are the COMPLETE
-          // median-cut partition (every pixel is in exactly one), so counts
-          // sum to the pixel total and percentages to ~100 (±rounding). A dark
-          // crack/shadow that doesn't appear as its own bucket has been merged
-          // into the nearest bucket rather than dropped.
-          const total = h.buckets.reduce((s, b) => s + b.count, 0);
-          console.log(
-            `[histogramDebug] load=${Date.now() - t0}ms buckets=${h.buckets.length} ` +
-              `total=${total}px`,
-          );
-          h.buckets.forEach((b, i) => {
-            const [dr, dg, db] = bucketDisplayRgb(b);
-            const pct = total > 0 ? (100 * b.count) / total : 0;
-            console.log(
-              `[histogramDebug] #${i} rgb(${dr},${dg},${db}) ` +
-                `lin(${b.mean.r.toFixed(3)},${b.mean.g.toFixed(3)},${b.mean.b.toFixed(3)}) ` +
-                `count=${b.count} ${pct.toFixed(2)}%`,
-            );
-          });
           setHist(h);
           setKept(defaultKept(h.buckets));
         })
