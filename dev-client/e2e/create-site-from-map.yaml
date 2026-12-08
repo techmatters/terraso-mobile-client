@@ -1,0 +1,55 @@
+# From the Sites map: tapping a spot shows a temporary location; its "Learn more" screen opens and goes back; "Create site" from the same popup makes a site there, which the map then shows.
+appId: org.terraso.landpks
+---
+- runFlow: subflows/sign-in-as-test-user.yaml
+- assertVisible:
+    id: site-map
+- waitForAnimationToEnd:
+    timeout: 10000
+# Upper middle of the screen: below the search bar, above the sites list panel.
+- tapOn:
+    point: 50%,40%
+- extendedWaitUntil:
+    visible:
+      id: temporary-location-callout
+    timeout: 15000
+# The map then pans the popup into view. Tapping a button mid-pan hits the map instead, which closes the popup.
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    id: temporary-location-learn-more
+- extendedWaitUntil:
+    visible:
+      id: temporary-location-screen
+    timeout: 15000
+- tapOn:
+    id: screen-back-button
+- extendedWaitUntil:
+    visible:
+      id: temporary-location-callout
+    timeout: 15000
+- tapOn:
+    id: temporary-location-create-site
+- extendedWaitUntil:
+    visible:
+      id: create-site-name
+    timeout: 15000
+# A unique name, so the check below can't match a site left by an earlier run.
+- evalScript: ${output.siteName = 'E2E map site ' + Date.now()}
+- tapOn:
+    id: create-site-name
+- inputText: ${output.siteName}
+# Enter closes the keyboard, which can cover the Create button. Maestro's hideKeyboard is unreliable on iOS: there, the next taps landed on keyboard keys and edited the longitude.
+- pressKey: Enter
+- scrollUntilVisible:
+    element:
+      id: create-site-submit
+- tapOn:
+    id: create-site-submit
+- extendedWaitUntil:
+    visible:
+      id: site-callout
+    timeout: 30000
+# Matches any element containing the name: iOS reports the popup's text merged with the map's own labels ("<name> Compass About this map ..."), and the popup's element has no text of its own.
+- assertVisible:
+    text: .*${output.siteName}.*
