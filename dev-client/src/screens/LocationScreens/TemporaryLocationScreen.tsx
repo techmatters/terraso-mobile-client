@@ -32,6 +32,7 @@ export const TemporaryLocationScreen = (props: Props) => {
 
   return (
     <ScreenScaffold
+      testID="temporary-location-screen"
       AppBar={<AppBar title={t('site.dashboard.default_title')} />}>
       <LocationDashboardContent coords={coords} elevation={elevation} />
     </ScreenScaffold>

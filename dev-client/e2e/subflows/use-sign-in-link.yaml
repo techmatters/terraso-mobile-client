@@ -1,4 +1,4 @@
-# From the login screen, signs in as the E2E test user through the test-only sign-in link, ending on the Sites screen. Needs E2E_ENABLED and E2E_REFRESH_TOKEN; see e2e/README.md.
+# From the welcome or login screen, signs in as the E2E test user through the test-only sign-in link, ending on the Sites screen. Needs E2E_ENABLED and E2E_REFRESH_TOKEN; see e2e/README.md.
 appId: org.terraso.landpks
 ---
 - assertTrue:

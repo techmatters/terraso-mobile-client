@@ -6,7 +6,7 @@ Status: early setup. Flows run on dev builds only, and don't cover offline use y
 
 ## Install
 
-`npm run e2e` (see [Run](#run)) installs Maestro on first use, and switches to the new version after someone bumps it. To install without running tests, from the repo root:
+`npm run e2e` (see [Run](#run)) installs Maestro on first use, and switches to the new Maestro version after someone bumps it. To install without running tests, from the repo root:
 
 ```sh
 make install-maestro
@@ -41,19 +41,25 @@ LandPKS only offers Google, Microsoft and Apple sign-in, which block automated s
 
 Once per developer:
 
-1. Get a refresh token for the E2E test user from the backend your dev build talks to (`TERRASO_BACKEND`). A token only works on the backend that made it, so switching backends means getting a new one.
-   - **Local backend:** from your terraso-backend checkout, run `make e2e-refresh-token`. It creates the test user if it doesn't exist, mints a new 1-year token, and prints the lines for step 2.
-   - **Staging:** in staging's Django admin, select the user `testuser-mobile-e2e@terraso.org` and run the action "Mint 1-year partner refresh token". Use this user rather than the web client's test user, so the two test suites don't change each other's data.
+Flows use two test users:
 
-   Unchecking "Active" on the user in Django admin revokes all its tokens.
+- `testuser-mobile-e2e@terraso.org` has 10 seeded sites, enough for the sites list to scroll. Flows only read its data.
+- `testuser-mobile-e2e-new@terraso.org` starts with nothing. Flows that create data sign in as this user, and delete its data first. Both platforms share it, so **don't run iOS and Android flows at the same time.**
+
+1. Get a refresh token for each test user from the backend your dev build talks to (`TERRASO_BACKEND`). A token only works on the backend that made it, so switching backends means getting new ones.
+   - **Local backend:** from your terraso-backend checkout, run `make setup-mobile-e2e`. It creates the test users and seeded sites if they don't exist, mints new 1-year tokens, and prints the lines for step 2. It's safe to re-run, e.g. to restore deleted seeded sites.
+   - **Staging:** in staging's Django admin, select each user and run the action "Mint 1-year partner refresh token". Use these users rather than the web client's test user, so the two test suites don't change each other's data. Staging doesn't have the seeded sites yet.
+
+   Unchecking "Active" on a user in Django admin revokes all its tokens.
 2. Add these lines to `~/secrets/terraso-mobile-client/.env`, replacing any existing ones:
    ```sh
    E2E_ENABLED=true
-   E2E_REFRESH_TOKEN=<the token>
+   E2E_REFRESH_TOKEN=<testuser-mobile-e2e's token>
+   E2E_NEW_USER_REFRESH_TOKEN=<testuser-mobile-e2e-new's token>
    ```
 3. Restart Metro: it reads `E2E_ENABLED` when it starts.
 
-Treat the token like a password: don't paste it in chat, issues or commits. `npm run e2e` keeps it out of the terminal and blanks it from Maestro's debug logs after each run.
+Treat the tokens like passwords: don't paste them in chat, issues or commits. `npm run e2e` keeps them out of the terminal and blanks them from Maestro's debug logs after each run.
 
 ## Run
 

@@ -1,5 +1,9 @@
-# Starts fresh and signs in as the E2E test user, ending on the Sites screen. Start flows that need a signed-in user with this.
+# Starts fresh and signs in as the E2E test user, ending on the Sites screen. Start flows that need a signed-in user with this. Opens the sign-in link on the welcome screen, which skips the welcome and login screens to save time; sign-in.yaml covers those screens.
 appId: org.terraso.landpks
 ---
-- runFlow: open-login-screen.yaml
+- runFlow: start-fresh.yaml
+- extendedWaitUntil:
+    visible:
+      id: welcome-screen
+    timeout: 90000
 - runFlow: use-sign-in-link.yaml

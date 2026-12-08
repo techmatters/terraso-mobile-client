@@ -28,4 +28,4 @@ If you hit a new problem and find a reliable fix that teammates are likely to hi
 - When an element needs a `testID`, add it in the app code as part of the same change, and say so in your recap.
 - Run each new or changed flow at least once on the device before calling it done, and report the result. If you could only run it on one platform, say which.
 - **Never sign in with the user's personal accounts.** Flows sign in only through `subflows/sign-in-as-test-user.yaml`.
-- **Never read, print or ask for `E2E_REFRESH_TOKEN`**, and don't read `~/secrets/**`. If sign-in fails, ask the user to check the setup in the README's "Set up sign-in" section.
+- **Never read, print or ask for the test users' tokens (`E2E_REFRESH_TOKEN`, `E2E_NEW_USER_REFRESH_TOKEN`)**, and don't run `make setup-mobile-e2e` yourself (it prints them). Don't read `~/secrets/**`. If sign-in fails, ask the user to check the setup in the README's "Set up sign-in" section.

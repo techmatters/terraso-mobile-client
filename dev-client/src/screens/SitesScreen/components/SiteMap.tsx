@@ -291,6 +291,7 @@ export const SiteMap = memo(
 
       return (
         <Mapbox.MapView
+          testID="site-map"
           localizeLabels={true}
           ref={mapRef}
           style={styles.mapView}

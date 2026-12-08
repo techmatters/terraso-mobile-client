@@ -84,6 +84,7 @@ export const TemporaryLocationCallout = ({
 
   return (
     <Card
+      testID="temporary-location-callout"
       Header={
         <LatLngDetail isCurrentLocation={isCurrentLocation} coords={coords} />
       }
@@ -130,9 +131,11 @@ export const TemporaryLocationCallout = ({
             afterCreate={closeCallout}
             size="sm"
             creationMethod={creationMethod}
+            testID="temporary-location-create-site"
           />
           <Box w="24px" />
           <ContainedButton
+            testID="temporary-location-learn-more"
             label={t('site.more_info')}
             onPress={onLearnMore}
             disabled={isOffline}
