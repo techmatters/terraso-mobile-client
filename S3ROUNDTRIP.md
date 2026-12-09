@@ -154,9 +154,9 @@ backend ships first (§8).
   is nearest each saved colour, so it survives palette-size / re-decode changes).
   This is **re-edit fidelity only** — the sample colours above are authoritative for
   the result, making this the most droppable field for v1.
-- `colorImageJpegUploaded`, `colorImageRawUploaded` (`Boolean?`, or an upload
-  timestamp) — "an image exists on S3" markers (§2a). **No object key stored** — the
-  key is deterministic from `(siteId, depth, name)`.
+- `colorImageJpegUploaded`, `colorImageRawUploaded` (`DateTime?` — the upload time) —
+  "an image exists on S3" markers (§2a). **No object key stored** — the key is
+  deterministic from `(siteId, depth, name)`.
 - `colorReferenceCardId: string?` — provenance of the card used at capture
   (recompute still uses the *currently selected* card).
 - `colorPhotoLightingCondition` / `colorPhotoSoilCondition` — the photo-conditions
@@ -183,8 +183,8 @@ bottom:
 +---------------------------------------------------------------------------------+
 |                          colorReferenceCardId: string?                          |
 +---------------------------------------------------------------------------------+
-| colorImageJpegUploaded: Boolean?                                                |
-| colorImageRawUploaded: Boolean?                                                 |
+| colorImageJpegUploaded: DateTime?                                               |
+| colorImageRawUploaded: DateTime?                                                |
 +----------------------------------------+----------------------------------------+
 | colorReferenceRoi: Roi?                | colorSoilRoi: Roi?                     |
 +----------------------------------------+----------------------------------------+
@@ -293,7 +293,7 @@ exists.
 | `colorImageHue/Value/Chroma` | `Float?` | D | image-derived color (also recomputable from samples) | ✅ |
 | `colorReferenceRoi`, `colorSoilRoi` | `Roi?` | D | redraw ROIs / re-crop | ✅ |
 | `colorExcludedBucketsRef/Soil` | `LinearRgb[]?` | D | restore editor exclusions (mean colours, nearest-match) | ✅ |
-| `colorImageJpegUploaded`, `colorImageRawUploaded` | `bool?` | D | "image on S3" marker (key is deterministic, §2a) | ✅ |
+| `colorImageJpegUploaded`, `colorImageRawUploaded` | `DateTime?` | D | "image on S3" marker (key is deterministic, §2a) | ✅ |
 | `colorReferenceCardId` | `string?` | D | provenance (recompute still uses *current* card) | ✅ |
 | `colorPhotoLightingCondition/SoilCondition` | enum? | E | conditions selectors | ✅ |
 | local image file | file on disk | L | show image without re-download; deterministic name (§2f), **no index** | ❌ (deleted on evict) |
@@ -517,7 +517,7 @@ legacy colour slot with a manual-wins computed view.
 - Editor exclusions: `color_excluded_buckets_ref`, `color_excluded_buckets_soil` —
   JSON list of `{r,g,b}` linear-sRGB mean colours.
 - Uploaded markers: `color_image_jpeg_uploaded`, `color_image_raw_uploaded`
-  (`Boolean` or upload timestamp) — **no object-key column** (the key is
+  (`DateTime`, null until uploaded) — **no object-key column** (the key is
   deterministic, §2a). `color_reference_card_id` (`String`).
 
 ### 2. Legacy colour → resolver + write-routing
