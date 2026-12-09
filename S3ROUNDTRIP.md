@@ -561,3 +561,54 @@ legacy colour slot with a manual-wins computed view.
 - New app round-trips both colours, sample colours, ROIs, uploaded markers.
 - Existing data migrates with no visible colour change; no direct reader references a
   dropped column.
+
+---
+
+## 12. UX: separated manual vs image entry
+
+Replaces the old combined/workflow screens (no new flag). Tapping a depth's **soil
+color** now lands on a **selector**, from which manual and image entry are distinct
+paths that write distinct slots (§2d). Both can coexist; **manual wins** everywhere
+except the landing.
+
+### Screens
+
+1. **Landing** (new entry screen). Shows the two methods *side by side* with their
+   current values (e.g. `Manual 7.5YR 6/4`, `Image 6.5YR 5/4`), the note *"only the
+   manual entry is used for soil identification, but having both improves our
+   image-based algorithms"* (= manual-wins + image-is-supplementary), and a button per
+   method. Empty method → the button reads "enter/add" with no chip. **Done** returns.
+   This is the **only** place the two colours appear separately; the depth list and
+   everything the soil-ID consumes show the single effective colour = `manual ?? image`.
+2. **Manual** button → a **simplified** manual screen: **Delete / Save** only — no "use
+   photo", no "delete data" prompt. Writes `colorManualHue/Value/Chroma` **directly**
+   (not the legacy `colorHue + colorPhotoUsed` routing). Delete clears **only**
+   `colorManual*`.
+3. **Image** button → the bottom-sheet source picker (**Camera / Gallery / File**) →
+   the capture → crop → measure pipeline (today's image path). Writes
+   `colorImageHue/Value/Chroma` + the restore state (samples, ROIs, excluded buckets,
+   upload markers, card id). On **Save → returns to the Landing** (for now). Delete
+   clears **only** `colorImage*` (+ its restore state).
+
+### Save → field mapping
+
+| Action | Writes |
+|---|---|
+| Manual Save | `colorManualHue/Value/Chroma` (explicit slot) |
+| Image Save | `colorImageHue/Value/Chroma` + `colorReference/SoilSample`, `color*Roi`, `colorExcludedBuckets*`, `colorReferenceCardId`, (markers on upload) |
+| Manual Delete | `colorManual*` → null |
+| Image Delete | `colorImage*` + restore fields → null |
+
+Legacy `colorHue/Value/Chroma` + `colorPhotoUsed` are **never written by the new app**
+— the backend derives them (manual-wins). The old `colorPhotoUsed`/`colorWorkflow`
+tab-selection logic is **retired**.
+
+### Decisions still open
+- Image Save → Landing vs straight back (chose Landing for now).
+- Whether a "clear both" affordance is ever needed (deferred).
+
+### Phasing (maps onto §10)
+- **U1** — Landing selector + simplified Manual screen writing `colorManual*`. No image
+  dependency; testable against the live backend immediately.
+- **U2** — Image path writes the explicit `colorImage*` + restore fields; Save → Landing.
+- (Then the §10 P1/P2 restore + retention work layers on.)
