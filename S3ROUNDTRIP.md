@@ -126,18 +126,16 @@ Three stores, by role:
    behind `FF_testing`, **never shown in prod**) can show the cached files for
    debugging.
 
-### 2c. Where the record lives — synced depth fields + a local file store
+### 2c. Where the record lives — synced depth fields
 
 The durable, syncable restore state is stored as **new optional fields on the existing
 `DepthDependentSoilData` record** (`state.soilData.soilData[siteId].depthDependentData[]`,
 keyed by `depthInterval`) — the same record that holds
 `colorHue/Value/Chroma/colorPhotoUsed`, so it rides the existing Redux persistence +
-server sync (cross-device + reinstall). The one device-local thing (the image file)
-stays on disk (B). The new synced fields are added to the backend
-`DepthDependentSoilData` node + `DepthDependentSoilDataUpdateMutationInput`, mirrored
-in `terraso-client-shared` — backend ships first (§8).
-
-#### (A) Synced — new optional fields on `DepthDependentSoilData`
+server sync (cross-device + reinstall). The image file itself stays on disk (§2f). The
+new synced fields are added to the backend `DepthDependentSoilData` node +
+`DepthDependentSoilDataUpdateMutationInput`, mirrored in `terraso-client-shared` —
+backend ships first (§8).
 
 - `colorReferenceSample: LinearRgb?`, `colorSoilSample: LinearRgb?` — the measured
   ROI sample colors. **Source of truth for the image-derived result:** correction =
@@ -161,14 +159,45 @@ in `terraso-client-shared` — backend ships first (§8).
   key is deterministic from `(siteId, depth, name)`.
 - `colorReferenceCardId: string?` — provenance of the card used at capture
   (recompute still uses the *currently selected* card).
-- (`colorPhotoLightingCondition` / `colorPhotoSoilCondition` already exist.)
+- `colorPhotoLightingCondition` / `colorPhotoSoilCondition` — the photo-conditions
+  enums (already exist; shown for completeness).
 
-#### (B) Device-local — index-free image cache
+The colour the rest of the app sees — the manual slot plus the **derived** manual-wins
+legacy fields (§2d):
 
-Just the image files on disk (no MMKV, never synced), named deterministically from
-`(siteId, depth, kind)` (§2f). A file path is meaningless on another device and would
-be clobbered on pull, so it can't live on the synced record; and the filename *is* the
-identity, so no stored list is needed — lookup/eviction derive from disk + the queue.
+```
++------------------------------------------------+
+| colorManualHue/Value/Chroma: Float?            |
++------------------------------------------------+
+| colorHue/Value/Chroma: Float?   (derived)      |
+| colorPhotoUsed: Boolean?        (derived)      |
++------------------------------------------------+
+```
+
+The image-measurement fields, laid out the way they appear in the capture/review UX —
+reference card + upload markers on top; reference | soil in the middle (excluded buckets
+→ the resulting sample colour); the corrected image colour + photo conditions at the
+bottom:
+
+```
++---------------------------------------------------------------------------------+
+|                          colorReferenceCardId: string?                          |
++---------------------------------------------------------------------------------+
+| colorImageJpegUploaded: Boolean?                                                |
+| colorImageRawUploaded: Boolean?                                                 |
++----------------------------------------+----------------------------------------+
+| colorReferenceRoi: Roi?                | colorSoilRoi: Roi?                     |
++----------------------------------------+----------------------------------------+
+| colorExcludedBucketsRef: LinearRgb[]?  | colorExcludedBucketsSoil: LinearRgb[]? |
++----------------------------------------+----------------------------------------+
+| colorReferenceSample: LinearRgb?       | colorSoilSample: LinearRgb?            |
++----------------------------------------+----------------------------------------+
+|                       colorImageHue/Value/Chroma: Float?                        |
++---------------------------------------------------------------------------------+
+| colorPhotoLightingCondition: enum?                                              |
+| colorPhotoSoilCondition: enum?                                                  |
++---------------------------------------------------------------------------------+
+```
 
 ### 2d. Store BOTH a manual color and an image color — manual wins (Option A)
 
@@ -226,7 +255,9 @@ So before upload the image is **local-only**; the markers are false. ⇒ **keep-
 evicts only *uploaded* files**; un-uploaded files stay pinned by the queue, so the
 sole copy is never auto-deleted.
 
-**Local cache — index-free.** No MMKV index; the files *are* the state. Written with
+**Local cache — index-free.** Device-local, **never synced** — a `file://` path is
+meaningless on another device and would be clobbered on pull, so it can't live on the
+synced record. No MMKV index either; the files *are* the state. Written with
 deterministic names `<siteId>.<start>-<end>.<name>.<ext>` (dot-separated; `.` is
 URI-unreserved and shell-safe, and splits cleanly since the UUID / depth range / name
 use only hyphens — assumes **integer depths**, which this app uses). Everything
