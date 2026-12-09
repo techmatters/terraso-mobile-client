@@ -57,6 +57,7 @@ import {SlopeSteepnessScreen} from 'terraso-mobile-client/screens/SlopeScreen/Sl
 import {CarbonatesScreen} from 'terraso-mobile-client/screens/SoilScreen/CarbonatesScreen';
 import {ColorGuideScreen} from 'terraso-mobile-client/screens/SoilScreen/ColorScreen/ColorGuideScreen';
 import {ColorScreen} from 'terraso-mobile-client/screens/SoilScreen/ColorScreen/ColorScreen';
+import {ManualColorScreen} from 'terraso-mobile-client/screens/SoilScreen/ColorScreen/ManualColorScreen';
 import {SoilSurfaceScreen} from 'terraso-mobile-client/screens/SoilScreen/components/SoilSurfaceScreen';
 import {ConductivityScreen} from 'terraso-mobile-client/screens/SoilScreen/ConductivityScreen';
 import {PhScreen} from 'terraso-mobile-client/screens/SoilScreen/PhScreen';
@@ -101,6 +102,7 @@ export const screenDefinitions = {
   SOIL_SURFACE: SoilSurfaceScreen,
   SOIL_INPUT_soilTexture: TextureScreen,
   SOIL_INPUT_soilColor: ColorScreen,
+  SOIL_INPUT_soilColorManual: ManualColorScreen,
   SOIL_INPUT_sodiumAdsorptionRatio: SARScreen,
   SOIL_INPUT_soilOrganicCarbonMatter: SOCSOMScreen,
   SOIL_INPUT_soilStructure: StructureScreen,

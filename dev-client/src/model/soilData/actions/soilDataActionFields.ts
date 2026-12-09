@@ -80,6 +80,12 @@ export const DEPTH_DEPENDENT_SOIL_DATA_UPDATE_FIELDS = [
   'clayPercent',
   'colorChroma',
   'colorHue',
+  // Dual-color manual slot (§2d). The image slot (colorImage*) + restore fields
+  // are added with the image-path migration (U2); the client reads those via the
+  // pull fragment, so they don't need to be in this write allowlist for U1.
+  'colorManualChroma',
+  'colorManualHue',
+  'colorManualValue',
   'colorPhotoLightingCondition',
   'colorPhotoSoilCondition',
   'colorPhotoUsed',

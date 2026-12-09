@@ -703,7 +703,12 @@
                 "UNEVEN": "Ні"
             },
             "inline_warning": "TK This color looks unusual — review before saving.",
-            "take_photo_live": "TK Take photo (live preview)"
+            "take_photo_live": "TK Take photo (live preview)",
+            "method": {
+                "manual": "TK Manual",
+                "image": "TK Image",
+                "note": "TK Only the manual entry is used for soil identification, but entering both helps improve our image-based algorithms and is greatly appreciated."
+            }
         },
         "top_match": "Найкращий збіг",
         "ecological_site_name": "Екологічна назва ділянки",

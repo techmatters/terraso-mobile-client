@@ -838,6 +838,11 @@
             "color_photo_lighting_condition": {
                 "EVEN": "Yes",
                 "UNEVEN": "No"
+            },
+            "method": {
+                "manual": "Manual",
+                "image": "Image",
+                "note": "Only the manual entry is used for soil identification, but entering both helps improve our image-based algorithms and is greatly appreciated."
             }
         },
         "match_info": {
