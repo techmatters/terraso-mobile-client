@@ -15,6 +15,8 @@
  * along with this program. If not, see https://www.gnu.org/licenses/.
  */
 
+import {isEqual} from 'lodash';
+
 import {
   DepthDependentSoilData,
   DepthInterval,
@@ -115,7 +117,11 @@ export const diffFields = <F extends keyof T, T>(
   if (!prev) {
     changedFields = fields;
   } else {
-    changedFields = fields.filter(field => curr[field] !== prev[field]);
+    // Value (not reference) equality: the dual-colour restore fields
+    // (colorReferenceSample/Soil, colorReferenceRoi/colorSoilRoi) are objects,
+    // so a structurally-identical copy from a sync pull must not count as a
+    // change. Scalars/enums/strings compare the same as `!==`.
+    changedFields = fields.filter(field => !isEqual(curr[field], prev[field]));
   }
 
   return Object.fromEntries(

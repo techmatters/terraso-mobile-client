@@ -80,15 +80,24 @@ export const DEPTH_DEPENDENT_SOIL_DATA_UPDATE_FIELDS = [
   'clayPercent',
   'colorChroma',
   'colorHue',
-  // Dual-color manual slot (§2d). The image slot (colorImage*) + restore fields
-  // are added with the image-path migration (U2); the client reads those via the
-  // pull fragment, so they don't need to be in this write allowlist for U1.
+  // Dual-color image slot + session-restore fields (§2c/§2d). Excluded-bucket
+  // lists + upload markers (color*Uploaded) are added when those writers land
+  // (editor-exclusion capture; upload-success marker).
+  'colorImageChroma',
+  'colorImageHue',
+  'colorImageValue',
+  // Dual-color manual slot (§2d).
   'colorManualChroma',
   'colorManualHue',
   'colorManualValue',
   'colorPhotoLightingCondition',
   'colorPhotoSoilCondition',
   'colorPhotoUsed',
+  'colorReferenceCardId',
+  'colorReferenceRoi',
+  'colorReferenceSample',
+  'colorSoilRoi',
+  'colorSoilSample',
   'colorValue',
   'conductivity',
   'conductivityTest',

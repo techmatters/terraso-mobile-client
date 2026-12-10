@@ -22,6 +22,7 @@ import {ScreenDataRequirements} from 'terraso-mobile-client/components/dataRequi
 import {Photo} from 'terraso-mobile-client/components/inputs/image/ImagePicker';
 import {SiteRoleContextProvider} from 'terraso-mobile-client/context/SiteRoleContext';
 import {fullMunsellColor} from 'terraso-mobile-client/model/color/colorConversions';
+import {useNavigation} from 'terraso-mobile-client/navigation/hooks/useNavigation';
 import {CombinedColorScreen} from 'terraso-mobile-client/screens/ColorAnalysisScreen/CombinedColorScreen';
 import {ColorAnalysisContextState} from 'terraso-mobile-client/screens/ColorAnalysisScreen/context/colorAnalysisContext';
 import {ColorLanding} from 'terraso-mobile-client/screens/SoilScreen/ColorScreen/ColorLanding';
@@ -51,6 +52,7 @@ type ColorScreenProps = SoilPitInputScreenProps & {
  */
 export const ColorScreen = (allProps: ColorScreenProps) => {
   const {photo, dngUri, initialState, ...props} = allProps;
+  const navigation = useNavigation();
   const data = useSelector(selectDepthDependentData(props));
 
   const [picked, setPicked] = useState<
@@ -63,6 +65,18 @@ export const ColorScreen = (allProps: ColorScreenProps) => {
     (p: Photo, d?: string) => setPicked({photo: p, dngUri: d}),
     [],
   );
+
+  // After an image save, end the active photo session so the Landing selector
+  // re-appears: drop the locally-picked photo and clear the route-carried
+  // camera photo (the preview round-trip leaves it in the route params).
+  const onSaved = useCallback(() => {
+    setPicked(undefined);
+    navigation.setParams({
+      photo: undefined,
+      dngUri: undefined,
+      initialState: undefined,
+    });
+  }, [navigation]);
 
   // The image pipeline's "existing colour" is the image slot (not the derived
   // manual-wins one).
@@ -89,6 +103,7 @@ export const ColorScreen = (allProps: ColorScreenProps) => {
               dngUri={activeDng}
               initialState={initialState}
               existingColor={imageColor}
+              onSaved={onSaved}
             />
           </SiteRoleContextProvider>
         ) : (

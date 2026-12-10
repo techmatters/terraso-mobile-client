@@ -182,6 +182,9 @@ export type CombinedColorProps = {
   // Switch the depth to the manual (Enter Values) workflow. Provided by the
   // hosting ColorScreen, which then renders its manual UI.
   onEnterValues?: () => void;
+  // Called after a successful image Save instead of popping — the hosting
+  // ColorScreen clears the photo session so the Landing re-appears (§12 U2).
+  onSaved?: () => void;
 };
 
 /**
@@ -200,6 +203,7 @@ export const CombinedColorScreen = ({
   initialState,
   existingColor,
   onEnterValues,
+  onSaved,
 }: CombinedColorProps) => {
   const {t} = useTranslation();
   const [photo, setPhoto] = useState<Photo | undefined>(initialPhoto);
@@ -591,6 +595,7 @@ export const CombinedColorScreen = ({
         onEdit={openEditor}
         onReCrop={onReCrop}
         onSwap={onSwap}
+        onSaved={onSaved}
       />
     </ColorAnalysisContext.Provider>
   );
@@ -610,6 +615,7 @@ type ReviewProps = {
   onEdit: (which: Which) => void;
   onReCrop: (which: Which) => void;
   onSwap: () => void;
+  onSaved?: () => void;
 };
 
 const CombinedReview = ({
@@ -626,6 +632,7 @@ const CombinedReview = ({
   onEdit,
   onReCrop,
   onSwap,
+  onSaved,
 }: ReviewProps) => {
   const {t} = useTranslation();
   const dispatch = useDispatch();
@@ -685,12 +692,22 @@ const CombinedReview = ({
     const color: MunsellColor =
       'result' in colorResult ? colorResult.result : colorResult.invalidResult;
     return () => {
+      // Write the explicit image slot (colorImage*) plus the session-restore
+      // fields — the measured linear samples, the display ROIs, and the chosen
+      // reference card (§2c/§2d). The backend derives the legacy colorHue /
+      // colorPhotoUsed (manual-wins), so we never write those here.
       dispatch(
         updateDepthDependentSoilData({
           siteId: pitProps.siteId,
           depthInterval: pitProps.depthInterval.depthInterval,
-          ...color,
-          colorPhotoUsed: true,
+          colorImageHue: color.colorHue,
+          colorImageValue: color.colorValue,
+          colorImageChroma: color.colorChroma,
+          colorReferenceSample: measured?.referenceLinear ?? null,
+          colorSoilSample: measured?.soilLinear ?? null,
+          colorReferenceRoi: reference.displayRoi ?? null,
+          colorSoilRoi: soil.displayRoi ?? null,
+          colorReferenceCardId: selectedRef?.id ?? null,
         }),
       );
       trackSoilObservation({
@@ -722,9 +739,14 @@ const CombinedReview = ({
           files,
         })
         .catch(err => console.warn('[soilImageQueue] enqueue failed', err));
-      // This screen IS the color-feature route's content (embedded by
-      // ColorScreen), so a single pop returns to the depth's soil data.
-      navigation.pop();
+      // After an image save the host ColorScreen clears the photo session so
+      // the Landing selector re-appears (§12 U2). Without a host handler this
+      // screen IS the route's content, so a single pop returns to soil data.
+      if (onSaved) {
+        onSaved();
+      } else {
+        navigation.pop();
+      }
     };
   }, [
     colorResult,
@@ -734,6 +756,11 @@ const CombinedReview = ({
     photo.uri,
     dngUri,
     siteName,
+    measured,
+    reference,
+    soil,
+    selectedRef,
+    onSaved,
   ]);
 
   return (
