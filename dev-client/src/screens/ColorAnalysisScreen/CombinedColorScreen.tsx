@@ -70,7 +70,10 @@ import {
 } from 'terraso-mobile-client/model/color/quality';
 import {regionFullResCropBase64} from 'terraso-mobile-client/model/color/regionMeasurement';
 import {MunsellColor} from 'terraso-mobile-client/model/color/types';
-import {colorImageCache} from 'terraso-mobile-client/model/rawColor/colorImageCache.default';
+import {
+  colorImageCache,
+  deleteColorImage,
+} from 'terraso-mobile-client/model/rawColor/colorImageCache.default';
 import {useSelectedReference} from 'terraso-mobile-client/model/rawColor/referenceColorSelection';
 import type {SoilImageFile} from 'terraso-mobile-client/model/rawColor/soilImageQueue';
 import {soilImageQueue} from 'terraso-mobile-client/model/rawColor/soilImageQueue.default';
@@ -201,6 +204,10 @@ export type CombinedColorProps = {
   // Called after a successful image Save instead of popping — the hosting
   // ColorScreen clears the photo session so the Landing re-appears (§12 U2).
   onSaved?: () => void;
+  // Called when the user backs out of the review (or the initial crop) without
+  // saving — Option B "back = cancel": discard the unsaved session and return
+  // to the Landing. Same host-clearing as onSaved; only the trigger differs.
+  onCancel?: () => void;
 };
 
 /**
@@ -221,6 +228,7 @@ export const CombinedColorScreen = ({
   existingColor,
   onEnterValues,
   onSaved,
+  onCancel,
 }: CombinedColorProps) => {
   const {t} = useTranslation();
   const [photo, setPhoto] = useState<Photo | undefined>(initialPhoto);
@@ -414,33 +422,25 @@ export const CombinedColorScreen = ({
     [],
   );
 
-  // While editing a colour (a full-screen takeover rendered inside this screen,
-  // not a pushed route), intercept back/gesture/hardware-back so it returns to
-  // the review rather than popping the whole screen and losing the image.
+  // Intercept back/gesture/hardware-back (Option B "back = cancel"):
+  //  - mid-edit or mid-re-crop → return to the review, keeping the image.
+  //  - otherwise (review, or backing out of the initial crop) → discard the
+  //    unsaved session and return to the Landing via onCancel. Falls back to a
+  //    normal pop when there's no host handler.
   useEffect(() => {
     const unsub = navigation.addListener('beforeRemove', e => {
       const editing = mode === 'edit-ref' || mode === 'edit-soil';
       const cropping = mode === 'crop-ref' || mode === 'crop-soil';
       if (editing || (cropping && reference && soil)) {
-        // Editing / re-cropping → back returns to the main screen, keeping the
-        // image and regions.
         e.preventDefault();
         setMode('review');
-      } else if (cropping) {
-        // Backing out of the INITIAL crop flow cancels this image and returns
-        // to the entry (Select Image) state, as if freshly arrived.
+      } else if (onCancel) {
         e.preventDefault();
-        setPhoto(undefined);
-        setDngUri(undefined);
-        setReference(undefined);
-        setSoil(undefined);
-        setOverrides({});
-        setExcluded({});
-        setMode('review');
+        onCancel();
       }
     });
     return unsub;
-  }, [navigation, mode, reference, soil]);
+  }, [navigation, mode, reference, soil, onCancel]);
 
   const onSwap = useCallback(() => {
     setReference(soil);
@@ -640,6 +640,7 @@ export const CombinedColorScreen = ({
         onReCrop={onReCrop}
         onSwap={onSwap}
         onSaved={onSaved}
+        existingColor={existingColor}
       />
     </ColorAnalysisContext.Provider>
   );
@@ -661,6 +662,8 @@ type ReviewProps = {
   onReCrop: (which: Which) => void;
   onSwap: () => void;
   onSaved?: () => void;
+  // The depth's saved image colour, if any — gates the in-screen Delete.
+  existingColor?: MunsellColor;
 };
 
 const CombinedReview = ({
@@ -679,6 +682,7 @@ const CombinedReview = ({
   onReCrop,
   onSwap,
   onSaved,
+  existingColor,
 }: ReviewProps) => {
   const {t} = useTranslation();
   const dispatch = useDispatch();
@@ -833,6 +837,42 @@ const CombinedReview = ({
     onSaved,
   ]);
 
+  // Delete the depth's saved image colour (shown only when one exists): clear
+  // the image slot + restore fields, drop the local file + pending upload, and
+  // return to the Landing. Mirrors ManualColorScreen's in-screen Delete.
+  const onDelete = useMemo(() => {
+    if (!existingColor) {
+      return undefined;
+    }
+    return () => {
+      const depth = pitProps.depthInterval.depthInterval;
+      dispatch(
+        updateDepthDependentSoilData({
+          siteId: pitProps.siteId,
+          depthInterval: depth,
+          colorImageHue: null,
+          colorImageValue: null,
+          colorImageChroma: null,
+          colorReferenceSample: null,
+          colorSoilSample: null,
+          colorReferenceRoi: null,
+          colorSoilRoi: null,
+          colorExcludedBucketsRef: null,
+          colorExcludedBucketsSoil: null,
+          colorReferenceCardId: null,
+          colorImageJpegUploaded: null,
+          colorImageRawUploaded: null,
+        }),
+      );
+      deleteColorImage(pitProps.siteId, depth);
+      if (onSaved) {
+        onSaved();
+      } else {
+        navigation.pop();
+      }
+    };
+  }, [existingColor, dispatch, pitProps, onSaved, navigation]);
+
   return (
     <ScreenScaffold AppBar={<AppBar title={title} />}>
       <SafeScrollViewWithFab>
@@ -888,6 +928,15 @@ const CombinedReview = ({
           )}
 
           <PhotoConditions {...pitProps} />
+
+          {onDelete && (
+            <ContainedButton
+              label={t('general.delete')}
+              leftIcon="delete"
+              stretchToFit={true}
+              onPress={onDelete}
+            />
+          )}
         </Column>
       </SafeScrollViewWithFab>
       <Fab

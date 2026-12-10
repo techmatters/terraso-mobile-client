@@ -108,6 +108,34 @@ export const clearColorImageCache = async (): Promise<number> => {
 /** Number of files currently in the local image cache (dev diagnostics). */
 export const colorImageCacheCount = (): number => colorImageCache.count();
 
+/**
+ * Delete a depth's local image entirely — any pending upload-queue entry (which
+ * also deletes the file it owns) plus the cached jpeg/raw. Used when the user
+ * deletes the image colour for a depth. Device-local only; the depth record's
+ * fields are cleared separately via the sync update.
+ */
+export const deleteColorImage = async (
+  siteId: string,
+  depth: ColorImageDepth,
+): Promise<void> => {
+  try {
+    const pending = soilImageQueue
+      .list()
+      .find(
+        e =>
+          e.siteId === siteId &&
+          e.depth.start === depth.start &&
+          e.depth.end === depth.end,
+      );
+    if (pending) {
+      await soilImageQueue.remove(pending.id);
+    }
+    await colorImageCache.remove(siteId, depth);
+  } catch (err) {
+    console.warn('[colorImageCache] delete failed', err);
+  }
+};
+
 const UPLOAD_NAME: Record<ColorImageKind, string> = {
   jpeg: 'main-jpeg',
   raw: 'main-raw',

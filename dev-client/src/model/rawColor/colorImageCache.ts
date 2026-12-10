@@ -195,10 +195,28 @@ export const createColorImageCache = (fs: ColorImageCacheFs, keepN: number) => {
     return targets;
   };
 
+  /** Delete both cached files (jpeg + raw) for one image identity — used when
+   *  the image colour for a depth is deleted. */
+  const remove = async (
+    siteId: string,
+    depth: ColorImageDepth,
+  ): Promise<void> => {
+    for (const kind of ['jpeg', 'raw'] as const) {
+      const uri = uriFor(siteId, depth, kind);
+      if (fs.exists(uri)) {
+        try {
+          await fs.remove(uri);
+        } catch {
+          // Best-effort.
+        }
+      }
+    }
+  };
+
   /** Number of files currently in the cache directory. */
   const count = (): number => fs.list().length;
 
-  return {uriFor, getLocalImage, put, evict, clear, count};
+  return {uriFor, getLocalImage, put, evict, clear, remove, count};
 };
 
 export type ColorImageCache = ReturnType<typeof createColorImageCache>;

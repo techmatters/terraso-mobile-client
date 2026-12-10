@@ -80,10 +80,11 @@ export const ColorScreen = (allProps: ColorScreenProps) => {
     [],
   );
 
-  // After an image save, end the active photo session so the Landing selector
-  // re-appears: drop the locally-picked photo and clear the route-carried
-  // camera photo (the preview round-trip leaves it in the route params).
-  const onSaved = useCallback(() => {
+  // End the active photo session so the Landing selector re-appears: drop the
+  // locally-picked photo and clear the route-carried camera photo (the preview
+  // round-trip leaves it in the route params). Used both after a successful
+  // save and when the user backs out without saving (Option B "back = cancel").
+  const endImageSession = useCallback(() => {
     setPicked(undefined);
     navigation.setParams({
       photo: undefined,
@@ -118,7 +119,8 @@ export const ColorScreen = (allProps: ColorScreenProps) => {
               initialState={activeInitialState}
               initialSamples={activeSamples}
               existingColor={imageColor}
-              onSaved={onSaved}
+              onSaved={endImageSession}
+              onCancel={endImageSession}
             />
           </SiteRoleContextProvider>
         ) : (

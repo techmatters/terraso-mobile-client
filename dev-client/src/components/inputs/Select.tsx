@@ -156,13 +156,20 @@ export const Select = <T, Nullable extends boolean>({
           accessibilityState={{disabled}}
           onPress={disabled ? undefined : onOpen}>
           <Row
-            justifyContent="space-between"
             alignItems="center"
+            space="sm"
             backgroundColor={theme.colors.input.filled.enabledFill}
             borderBottomColor={theme.colors.input.standard.enabledBorder}
             style={{...style, borderBottomWidth: StyleSheet.hairlineWidth}}
             padding="10px">
-            <Column justifyContent="center">
+            {value !== null && renderStartAdornment ? (
+              renderStartAdornment(value)
+            ) : (
+              <></>
+            )}
+            {/* flex so a long/wrapping value stays within the box and keeps the
+                chevron pinned at the right edge rather than pushing it out. */}
+            <Column flex={1} justifyContent="center">
               {value !== null && label ? (
                 <Text variant="caption">{label}</Text>
               ) : (
