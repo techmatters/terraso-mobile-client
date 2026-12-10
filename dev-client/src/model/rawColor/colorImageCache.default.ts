@@ -16,10 +16,15 @@
  */
 
 import {Directory, File, Paths} from 'expo-file-system';
+import {downloadAsync} from 'expo-file-system/legacy';
+
+import {requestSoilImageDownloadUrl} from 'terraso-client-shared/soilId/soilImageService';
 
 import {
   ColorImageCache,
   ColorImageCacheFs,
+  ColorImageDepth,
+  ColorImageKind,
   createColorImageCache,
   pendingCacheNames,
 } from 'terraso-mobile-client/model/rawColor/colorImageCache';
@@ -80,4 +85,64 @@ export const evictColorImageCache = async (): Promise<void> => {
   } catch (err) {
     console.warn('[colorImageCache] eviction failed', err);
   }
+};
+
+/**
+ * Clear the cache of already-uploaded images: deletes every cache file that the
+ * upload queue no longer references (pending / not-yet-uploaded files are kept,
+ * so the sole copy of an un-uploaded capture is never lost). Returns the count
+ * deleted.
+ */
+export const clearColorImageCache = async (): Promise<number> => {
+  try {
+    const deleted = await colorImageCache.clear(
+      pendingCacheNames(soilImageQueue.list()),
+    );
+    return deleted.length;
+  } catch (err) {
+    console.warn('[colorImageCache] clear failed', err);
+    return 0;
+  }
+};
+
+/** Number of files currently in the local image cache (dev diagnostics). */
+export const colorImageCacheCount = (): number => colorImageCache.count();
+
+const UPLOAD_NAME: Record<ColorImageKind, string> = {
+  jpeg: 'main-jpeg',
+  raw: 'main-raw',
+};
+
+/**
+ * Resolve a soil image to a local file URI: the cached file if present, else —
+ * when it was uploaded — a fresh download of the backend's presigned GET into
+ * the deterministic cache path (§2f/§4). Returns null when no image exists at
+ * that (site, depth, kind) slot on S3. Throws on a transport/permission error.
+ */
+export const loadColorImage = async (
+  siteId: string,
+  depth: ColorImageDepth,
+  kind: ColorImageKind,
+): Promise<string | null> => {
+  const local = colorImageCache.getLocalImage(siteId, depth, kind);
+  if (local) {
+    return local;
+  }
+  const payload = await requestSoilImageDownloadUrl({
+    siteId,
+    depthInterval: {start: depth.start, end: depth.end},
+    name: UPLOAD_NAME[kind],
+  });
+  if (payload.errors) {
+    throw new Error(
+      `requestSoilImageDownloadUrl: ${JSON.stringify(payload.errors)}`,
+    );
+  }
+  if (!payload.downloadUrl) {
+    return null;
+  }
+  fs.ensureDir();
+  const dest = colorImageCache.uriFor(siteId, depth, kind);
+  await downloadAsync(payload.downloadUrl, dest);
+  return dest;
 };

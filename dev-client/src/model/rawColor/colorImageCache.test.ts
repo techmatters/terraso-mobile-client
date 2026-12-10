@@ -153,4 +153,20 @@ describe('createColorImageCache', () => {
     expect(deleted).toEqual([]);
     expect(files.size).toBe(2);
   });
+
+  it('clear deletes every non-pending file, keeping pending ones', async () => {
+    const {fs, files} = makeFs();
+    const cache = createColorImageCache(fs, 10);
+    await cache.put('s1', {start: 0, end: 1}, 'jpeg', 'file:///tmp/1.jpg');
+    await cache.put('s2', {start: 0, end: 1}, 'jpeg', 'file:///tmp/2.jpg');
+    await cache.put('s3', {start: 0, end: 1}, 'jpeg', 'file:///tmp/3.jpg');
+
+    const deleted = await cache.clear(new Set(['s2.0-1.main-jpeg.jpg']));
+    expect(deleted.sort()).toEqual([
+      's1.0-1.main-jpeg.jpg',
+      's3.0-1.main-jpeg.jpg',
+    ]);
+    expect([...files.keys()]).toEqual(['s2.0-1.main-jpeg.jpg']);
+    expect(cache.count()).toBe(1);
+  });
 });

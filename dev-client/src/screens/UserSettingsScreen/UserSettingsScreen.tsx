@@ -43,6 +43,7 @@ import {SignOutItem} from 'terraso-mobile-client/screens/UserSettingsScreen/comp
 import {TosItem} from 'terraso-mobile-client/screens/UserSettingsScreen/components/menu/TosItem';
 import {UseNewPreviewUxToggleItem} from 'terraso-mobile-client/screens/UserSettingsScreen/components/menu/UseNewPreviewUxToggleItem';
 import {UseRawWhenAvailableToggleItem} from 'terraso-mobile-client/screens/UserSettingsScreen/components/menu/UseRawWhenAvailableToggleItem';
+import {SoilImageCacheSection} from 'terraso-mobile-client/screens/UserSettingsScreen/components/SoilImageCacheSection';
 import {SoilImagesSection} from 'terraso-mobile-client/screens/UserSettingsScreen/components/SoilImagesSection';
 import {UserIndicator} from 'terraso-mobile-client/screens/UserSettingsScreen/components/UserIndicatorComponent';
 import {VersionIndicator} from 'terraso-mobile-client/screens/UserSettingsScreen/components/VersionIndicatorComponent';
@@ -97,8 +98,10 @@ export function UserSettingsScreen() {
                 <UseRawWhenAvailableToggleItem />
                 <UseNewPreviewUxToggleItem />
               </MenuList>
-              <DevSectionHeading label="Soil Images" />
+              <DevSectionHeading label="Soil Images Queue" />
               <SoilImagesSection />
+              <DevSectionHeading label="Soil Images Cache" />
+              <SoilImageCacheSection />
             </RestrictByFlag>
           )}
           <VersionIndicator />

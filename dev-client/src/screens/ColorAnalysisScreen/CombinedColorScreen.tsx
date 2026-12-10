@@ -114,6 +114,11 @@ const toRgb255 = (c: LinearRgb): Rgb255 => [
 // inside the ROI) reads as "bad". Same metric + threshold the live capture
 // guide and the crop screen use (see model/color/quality).
 const cropColorVariance = (base64: string): number | null => {
+  // A restored session carries no crop thumbnail (empty base64) to keep re-open
+  // fast — skip the outline rather than decode nothing.
+  if (!base64) {
+    return null;
+  }
   const {data, width, height} = decodeBase64Jpg(base64);
   return colorVarianceRgba(data, width, height);
 };
@@ -289,6 +294,20 @@ export const CombinedColorScreen = ({
           height: d.height,
         });
       };
+      // The mask-preview raster. A restored session carries no stored thumbnail
+      // (empty base64) to keep re-open fast, so crop one now from the JPEG
+      // (never the DNG — this is only a display preview, so a RAW render here
+      // would be wasteful). Done lazily, only when the editor is opened.
+      const maskImage = async () => {
+        if (thumbBase64) {
+          return decodeBase64Jpg(thumbBase64);
+        }
+        const cropped = await regionFullResCropBase64(
+          {uri: photo.uri, width: photo.width, height: photo.height},
+          roi!,
+        );
+        return decodeBase64Jpg(cropped);
+      };
       const loader: () => Promise<RoiHistogram> =
         dngUri && roi
           ? async () =>
@@ -298,7 +317,7 @@ export const CombinedColorScreen = ({
                   roi,
                   paletteSize: DEFAULT_PALETTE_SIZE,
                 }),
-                decodeBase64Jpg(thumbBase64),
+                await maskImage(),
               )
           : roi
             ? async () => {
@@ -314,10 +333,7 @@ export const CombinedColorScreen = ({
                   paletteSize: DEFAULT_PALETTE_SIZE,
                 });
                 if (buckets) {
-                  return histogramFromNativeBuckets(
-                    buckets,
-                    decodeBase64Jpg(thumbBase64),
-                  );
+                  return histogramFromNativeBuckets(buckets, await maskImage());
                 }
                 return jpegHistogram(
                   await regionFullResCropBase64(
@@ -806,19 +822,13 @@ const CombinedReview = ({
         <Column padding="md" space="md">
           {enterManuallyButton}
 
-          <Box position="relative">
-            <PhotoWithRois
-              photo={photo}
-              reference={reference}
-              soil={soil}
-              onReCrop={onReCrop}
-            />
-            {shareButton && (
-              <Box position="absolute" top="4px" right="4px">
-                {shareButton}
-              </Box>
-            )}
-          </Box>
+          <PhotoWithRois
+            photo={photo}
+            reference={reference}
+            soil={soil}
+            onReCrop={onReCrop}
+            shareButton={shareButton}
+          />
 
           {selectButton}
 
@@ -899,11 +909,13 @@ const PhotoWithRois = ({
   reference,
   soil,
   onReCrop,
+  shareButton,
 }: {
   photo: Photo;
   reference: CropResult;
   soil: CropResult;
   onReCrop: (which: Which) => void;
+  shareButton?: React.ReactNode;
 }) => {
   const {t} = useTranslation();
   const aspect =
@@ -962,6 +974,11 @@ const PhotoWithRois = ({
           label={t('soil.color.soil')}
           onPress={() => onReCrop('soil')}
         />
+      )}
+      {shareButton && (
+        <Box position="absolute" top="8px" right="8px">
+          {shareButton}
+        </Box>
       )}
     </Box>
   );

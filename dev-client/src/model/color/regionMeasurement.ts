@@ -15,7 +15,12 @@
  * along with this program. If not, see https://www.gnu.org/licenses/.
  */
 
-import {ActionCrop, manipulateAsync, SaveFormat} from 'expo-image-manipulator';
+import {
+  Action,
+  ActionCrop,
+  manipulateAsync,
+  SaveFormat,
+} from 'expo-image-manipulator';
 
 import {DngDecoderHybrid} from 'dng-decoder';
 
@@ -60,16 +65,27 @@ const cropToBase64 = async (
   width: number,
   height: number,
   roi: AnalysisRoi,
+  // When set, downscale the crop so its longest edge is at most this many
+  // pixels — for a display thumbnail (not analysis, which wants full res).
+  maxDim?: number,
 ): Promise<string> => {
+  const cropW = Math.max(1, Math.round(roi.w * width));
+  const cropH = Math.max(1, Math.round(roi.h * height));
   const crop: ActionCrop = {
     crop: {
       originX: Math.round(roi.x * width),
       originY: Math.round(roi.y * height),
-      width: Math.max(1, Math.round(roi.w * width)),
-      height: Math.max(1, Math.round(roi.h * height)),
+      width: cropW,
+      height: cropH,
     },
   };
-  const out = await manipulateAsync(uri, [crop], {
+  const actions: Action[] = [crop];
+  if (maxDim && Math.max(cropW, cropH) > maxDim) {
+    actions.push(
+      cropW >= cropH ? {resize: {width: maxDim}} : {resize: {height: maxDim}},
+    );
+  }
+  const out = await manipulateAsync(uri, actions, {
     base64: true,
     compress: 1.0,
     format: SaveFormat.JPEG,
@@ -117,6 +133,26 @@ export const regionFullResCropBase64 = async (
       `crop(${roiPx(roi, full.width, full.height)})=${t2 - t1}ms total=${t2 - t0}ms`,
   );
   return b64;
+};
+
+// Base64 crops for several ROIs from ONE full-res render of the source. The
+// expensive step for a DNG is the RAW preview render (fullResSource); doing it
+// once and cropping each ROI from that single raster avoids re-rendering per
+// region (the ROIs are fractional, so they map onto whatever dims the render
+// produced — no scaling bookkeeping). `maxDim` downscales each crop to a
+// display-thumbnail size. Used to restore the reference/soil thumbnails when
+// re-opening a saved image.
+export const regionCropsBase64 = async (
+  src: RegionSource,
+  rois: AnalysisRoi[],
+  opts?: {maxDim?: number},
+): Promise<string[]> => {
+  const full = await fullResSource(src);
+  return Promise.all(
+    rois.map(roi =>
+      cropToBase64(full.uri, full.width, full.height, roi, opts?.maxDim),
+    ),
+  );
 };
 
 // Reduce a decoded JPEG crop to its default measured colour: median-cut palette

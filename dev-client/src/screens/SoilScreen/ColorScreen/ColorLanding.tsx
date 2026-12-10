@@ -116,14 +116,12 @@ export const ColorLanding = ({
   const [restoring, setRestoring] = useState(false);
 
   const depth = props.depthInterval.depthInterval;
-  // A previously-saved image is re-openable only when its file is still in the
-  // local cache (the S3 re-download path is backend-gated). When present, the
+  // A previously-saved image is re-openable when its file is still in the local
+  // cache OR it was uploaded to S3 (marker set → re-downloadable). When so, the
   // Image card re-opens it directly instead of showing the source picker.
-  const hasLocalImage = !!colorImageCache.getLocalImage(
-    props.siteId,
-    depth,
-    'jpeg',
-  );
+  const hasImage =
+    !!colorImageCache.getLocalImage(props.siteId, depth, 'jpeg') ||
+    data.colorImageJpegUploaded != null;
 
   const onOpenExisting = useCallback(() => {
     setRestoring(true);
@@ -186,7 +184,7 @@ export const ColorLanding = ({
               prompt={t('colorCamera.combined.automatic_entry')}
               color={imageColor}
               loading={restoring}
-              onPress={hasLocalImage ? onOpenExisting : onOpen}
+              onPress={hasImage ? onOpenExisting : onOpen}
             />
           )}
         </ImagePicker>

@@ -20,9 +20,12 @@ import {Image} from 'react-native';
 import {DepthDependentSoilData} from 'terraso-client-shared/soilId/soilIdTypes';
 
 import {Photo} from 'terraso-mobile-client/components/inputs/image/ImagePicker';
-import {regionFullResCropBase64} from 'terraso-mobile-client/model/color/regionMeasurement';
+import {regionCropsBase64} from 'terraso-mobile-client/model/color/regionMeasurement';
 import {ColorImageDepth} from 'terraso-mobile-client/model/rawColor/colorImageCache';
-import {colorImageCache} from 'terraso-mobile-client/model/rawColor/colorImageCache.default';
+import {
+  colorImageCache,
+  loadColorImage,
+} from 'terraso-mobile-client/model/rawColor/colorImageCache.default';
 import {CropResult} from 'terraso-mobile-client/screens/ColorAnalysisScreen/components/ColorCropScreen';
 import {ColorAnalysisContextState} from 'terraso-mobile-client/screens/ColorAnalysisScreen/context/colorAnalysisContext';
 
@@ -32,10 +35,13 @@ const imageSize = (uri: string): Promise<{width: number; height: number}> =>
     Image.getSize(uri, (width, height) => resolve({width, height}), reject),
   );
 
-// Rebuild a region CropResult from a saved fractional ROI: the crop thumbnail
-// is a fresh full-res crop of that ROI (feeds the quality outline and the
-// dominant-colour editor's mask), and crop pixel coords derive from the ROI ×
-// the photo dims. Measurement itself re-runs from the ROI + full-res photo.
+// Longest-edge of the restored region thumbnails. A display thumbnail (quality
+// outline + editor mask preview), not analysis input, so a modest size keeps
+// the base64 small and fast to decode.
+const THUMB_MAX_DIM = 256;
+
+// Rebuild a region CropResult from a saved fractional ROI + its freshly-cropped
+// thumbnail. Crop pixel coords derive from the ROI × the photo dims.
 const buildCrop = (
   roi: {x: number; y: number; w: number; h: number},
   base64: string,
@@ -63,23 +69,30 @@ export type RestoredImageSession = {
 
 /**
  * Rehydrate an image-colour session for a depth from the local cache + the
- * synced depth record (§4). Returns null when no local image file exists (the
- * S3 re-download path is backend-gated and not wired yet). When the file exists
- * but no ROIs were saved, returns just the photo so the screen opens in the
- * crop flow; otherwise returns the photo + reconstructed reference/soil regions
- * so it opens straight in review.
+ * synced depth record (§4). The JPEG resolves to a local file, or — when it was
+ * uploaded (marker set) but the local copy was evicted / is on another device —
+ * a fresh download of the backend's presigned GET. Returns null when no image
+ * exists at all. When the image is present but no ROIs were saved, returns just
+ * the photo so the screen opens in the crop flow; otherwise returns the photo +
+ * reconstructed reference/soil regions so it opens straight in review.
  */
 export const restoreImageSession = async (
   siteId: string,
   depth: ColorImageDepth,
   data: DepthDependentSoilData,
 ): Promise<RestoredImageSession | null> => {
-  const jpegUri = colorImageCache.getLocalImage(siteId, depth, 'jpeg');
+  const jpegUri = await loadColorImage(siteId, depth, 'jpeg');
   if (!jpegUri) {
     return null;
   }
+  // Pull the companion DNG only when it was uploaded (avoids a pointless
+  // round-trip when the capture was JPEG-only).
   const dngUri =
-    colorImageCache.getLocalImage(siteId, depth, 'raw') ?? undefined;
+    colorImageCache.getLocalImage(siteId, depth, 'raw') ??
+    (data.colorImageRawUploaded != null
+      ? await loadColorImage(siteId, depth, 'raw')
+      : null) ??
+    undefined;
   const {width, height} = await imageSize(jpegUri);
   const photo: Photo = {uri: jpegUri, width, height};
 
@@ -89,11 +102,13 @@ export const restoreImageSession = async (
     return {photo, dngUri};
   }
 
-  const src = {uri: jpegUri, width, height, dngUri};
-  const [refB64, soilB64] = await Promise.all([
-    regionFullResCropBase64(src, refRoi),
-    regionFullResCropBase64(src, soilRoi),
-  ]);
+  // Rebuild both thumbnails from a SINGLE source render (one RAW decode for a
+  // DNG, not one per region).
+  const [refB64, soilB64] = await regionCropsBase64(
+    {uri: jpegUri, width, height, dngUri},
+    [refRoi, soilRoi],
+    {maxDim: THUMB_MAX_DIM},
+  );
   return {
     photo,
     dngUri,

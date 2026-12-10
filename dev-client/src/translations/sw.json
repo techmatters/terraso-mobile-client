@@ -707,7 +707,7 @@
             "method": {
                 "manual": "TK Manual",
                 "image": "TK Image",
-                "note": "TK Only the manual entry is used for soil identification, but entering both helps improve our image-based algorithms and is greatly appreciated."
+                "note": "TK We use your manual color entry when you've made one; otherwise we use the color read from an image. Entering both helps improve our image-based color analysis and is greatly appreciated."
             }
         },
         "top_match": "Mechi Bora",

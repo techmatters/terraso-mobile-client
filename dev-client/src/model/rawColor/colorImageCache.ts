@@ -177,7 +177,28 @@ export const createColorImageCache = (fs: ColorImageCacheFs, keepN: number) => {
     return targets;
   };
 
-  return {uriFor, getLocalImage, put, evict};
+  /** Delete every cache file EXCEPT those the upload queue still references
+   *  (i.e. only already-uploaded / no-longer-pending bytes). Returns the names
+   *  deleted. */
+  const clear = async (pending: ReadonlySet<string>): Promise<string[]> => {
+    const targets = fs
+      .list()
+      .map(f => f.name)
+      .filter(name => !pending.has(name));
+    for (const name of targets) {
+      try {
+        await fs.remove(uriForName(name));
+      } catch {
+        // Best-effort.
+      }
+    }
+    return targets;
+  };
+
+  /** Number of files currently in the cache directory. */
+  const count = (): number => fs.list().length;
+
+  return {uriFor, getLocalImage, put, evict, clear, count};
 };
 
 export type ColorImageCache = ReturnType<typeof createColorImageCache>;
