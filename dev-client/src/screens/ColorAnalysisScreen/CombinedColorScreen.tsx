@@ -719,7 +719,11 @@ const CombinedReview = ({
   };
 
   const onSave = useMemo(() => {
-    if (!colorResult) {
+    // Only saveable with a result AND both ROIs actually set — the ROIs are
+    // part of what we persist, so saving without them would write a colour the
+    // screen can't later restore (it would re-prompt cropping on return). This
+    // also means we never cache/enqueue the image unless the save is valid.
+    if (!colorResult || !reference.displayRoi || !soil.displayRoi) {
       return undefined;
     }
     const color: MunsellColor =

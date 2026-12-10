@@ -612,3 +612,41 @@ tab-selection logic is **retired**.
   dependency; testable against the live backend immediately.
 - **U2** — Image path writes the explicit `colorImage*` + restore fields; Save → Landing.
 - (Then the §10 P1/P2 restore + retention work layers on.)
+
+---
+
+## 13. Status / what's remaining (living checklist)
+
+**Done (on `fix/improved-color-determination`):**
+- U1 Landing + Manual screen; U2 image Save writes `colorImage*` + samples/ROIs/
+  card id; `diffFields` uses value equality for the object fields.
+- Editor bucket-exclusion capture (`colorExcludedBuckets*`); upload-success markers
+  (`colorImage{Jpeg,Raw}Uploaded`) via the uploader's `onUploaded` seam.
+- Local image cache (`colorImageCache`, index-free, deterministic names) + keep-last-N
+  retention; upload keeps files (`queue.markUploaded`), eviction on app start / after upload.
+- Re-open from the Landing: restore photo + reference/soil regions (thumbnails rebuilt
+  from a single source render); S3 re-download (`requestSoilImageDownloadUrl` wrapper +
+  `loadColorImage`) for an evicted / cross-device image.
+- UX: Share as a corner icon on the image; "Load new image" button below the image;
+  Settings "Soil Images Queue" + "Soil Images Cache" (clear-uploaded-only).
+
+**Must-do before merge:**
+- **Commit + push the `terraso-client-shared` `requestSoilImageDownloadUrl` wrapper and
+  bump the mobile pin.** Until then mobile CI fails (the wrapper only exists in the local
+  shared checkout, synced into node_modules by `sync-to-mobile`).
+
+**Known issues / not yet built:**
+- Stale upload-queue entries for sites the backend doesn't have ("Site not found" on
+  upload) — only cleared manually today. Needs `reconcile(existingSiteIds)` (§5b) on app
+  start / site-set change, pruning queue + cache.
+- Images saved before U2 added ROI persistence restore without ROIs (re-prompt crop) —
+  expected; no migration planned.
+
+**Deferred optimizations / cleanup:**
+- Skip re-measurement on restore by reusing the saved `colorReferenceSample`/
+  `colorSoilSample` (needs `useColorPipeline` to accept pre-measured samples) — would make
+  DNG re-open render RAW once instead of twice.
+- Strip debug logging (`[colorPerf]`, `[photoColorAnalysis]`, …).
+- Remove dead pre-Landing code (`ManualWorkflow`/`CameraWorkflow`/`SwitchWorkflowButton`/
+  in-screen `ColorDisplay`).
+- Auto-upload (P4): wifi + opt-in prefs gating `runSequentialUpload`.
