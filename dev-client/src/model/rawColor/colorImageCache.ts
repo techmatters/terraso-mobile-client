@@ -1,0 +1,183 @@
+/*
+ * Copyright © 2026 Technology Matters
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see https://www.gnu.org/licenses/.
+ */
+
+// Index-free, device-local cache of soil-colour images (§2f). The files ARE
+// the state — there is no MMKV index. Everything derives from the deterministic
+// filename `<siteId>.<start>-<end>.<name>.<ext>` and a directory scan:
+//
+//   - getLocalImage(siteId, depth, kind) → uri | null   (construct + exist check)
+//   - put(siteId, depth, kind, srcUri)   → copy a source file in under the
+//                                           deterministic name, return its uri
+//   - evict(pending)                      → keep the N newest files by mtime,
+//                                           excluding those still referenced by
+//                                           the pending upload queue
+//
+// The image is reachable from S3 only AFTER a successful upload (§2f), so a
+// captured-but-not-yet-uploaded file is protected from eviction by being
+// `pending`. The S3 re-download path (`loadImage`) is intentionally absent
+// until the backend adds `requestSoilImageDownloadUrl`.
+
+export type ColorImageKind = 'jpeg' | 'raw';
+
+export type ColorImageDepth = {
+  /** Depth interval start, cm (integer — assumed by the filename scheme). */
+  start: number;
+  /** Depth interval end, cm. */
+  end: number;
+};
+
+// The S3 `name` component and the file extension per kind. `main-jpeg`/`main-raw`
+// match the upload names the queue uses (soilImageUploader.uploadName), so the
+// cache filename and the upload identity line up.
+const KIND_NAME: Record<ColorImageKind, string> = {
+  jpeg: 'main-jpeg',
+  raw: 'main-raw',
+};
+const KIND_EXT: Record<ColorImageKind, string> = {
+  jpeg: 'jpg',
+  raw: 'dng',
+};
+
+/**
+ * Deterministic cache filename for an image identity. Dot-separated: `.` is
+ * URI-unreserved and shell-safe, and the fields (siteId / depth range / name)
+ * use only hyphens + integers, so it splits cleanly. Assumes integer depths
+ * (which this app uses).
+ */
+export const colorImageFileName = (
+  siteId: string,
+  depth: ColorImageDepth,
+  kind: ColorImageKind,
+): string =>
+  `${siteId}.${depth.start}-${depth.end}.${KIND_NAME[kind]}.${KIND_EXT[kind]}`;
+
+/** Last path segment of a file:// URI (the filename), or null if none. */
+export const fileNameFromUri = (uri: string): string | null =>
+  uri.split('/').pop() || null;
+
+/**
+ * The cache filenames still referenced by pending upload-queue entries — these
+ * are protected from eviction (the file may be the only copy until it uploads).
+ */
+export const pendingCacheNames = (
+  entries: {files: {uri: string}[]}[],
+): Set<string> => {
+  const names = new Set<string>();
+  for (const entry of entries) {
+    for (const file of entry.files) {
+      const name = fileNameFromUri(file.uri);
+      if (name) {
+        names.add(name);
+      }
+    }
+  }
+  return names;
+};
+
+/** One file in the cache directory, as the scan sees it. */
+export type CacheFileInfo = {name: string; mtime: number};
+
+/**
+ * Keep-last-N selector: the names to delete. Pending files are excluded
+ * entirely (never evicted); the rest are kept newest-first by mtime and
+ * everything beyond N is returned for deletion.
+ */
+export const evictionTargets = (
+  files: CacheFileInfo[],
+  pending: ReadonlySet<string>,
+  keepN: number,
+): string[] =>
+  files
+    .filter(f => !pending.has(f.name))
+    .sort((a, b) => b.mtime - a.mtime)
+    .slice(keepN)
+    .map(f => f.name);
+
+/** Injected filesystem seam — the real impl wraps expo-file-system; tests pass
+ *  an in-memory stub so the cache logic runs without native deps. */
+export interface ColorImageCacheFs {
+  /** Absolute directory URI, trailing slash. */
+  readonly dirUri: string;
+  /** Create the directory if absent (idempotent). */
+  ensureDir(): void;
+  /** Whether a file exists at the given URI. Synchronous. */
+  exists(uri: string): boolean;
+  /** List the cache directory's files (name + mtime). */
+  list(): CacheFileInfo[];
+  /** Copy a source URI to a destination URI inside the cache. */
+  copy(fromUri: string, toUri: string): Promise<void>;
+  /** Delete a file (best-effort / idempotent). */
+  remove(uri: string): Promise<void>;
+}
+
+export const createColorImageCache = (fs: ColorImageCacheFs, keepN: number) => {
+  const uriForName = (name: string): string => `${fs.dirUri}${name}`;
+  const uriFor = (
+    siteId: string,
+    depth: ColorImageDepth,
+    kind: ColorImageKind,
+  ): string => uriForName(colorImageFileName(siteId, depth, kind));
+
+  /** The deterministic cache URI if the file is present on disk, else null. */
+  const getLocalImage = (
+    siteId: string,
+    depth: ColorImageDepth,
+    kind: ColorImageKind,
+  ): string | null => {
+    const uri = uriFor(siteId, depth, kind);
+    return fs.exists(uri) ? uri : null;
+  };
+
+  /** Copy `srcUri` into the cache under the deterministic name (overwriting any
+   *  existing file for that identity) and return the cache URI. A no-op copy
+   *  when the source already IS the cache file. */
+  const put = async (
+    siteId: string,
+    depth: ColorImageDepth,
+    kind: ColorImageKind,
+    srcUri: string,
+  ): Promise<string> => {
+    fs.ensureDir();
+    const dest = uriFor(siteId, depth, kind);
+    if (srcUri === dest) {
+      return dest;
+    }
+    if (fs.exists(dest)) {
+      await fs.remove(dest);
+    }
+    await fs.copy(srcUri, dest);
+    return dest;
+  };
+
+  /** Keep-last-N eviction. `pending` are filenames the upload queue still owns
+   *  (never deleted). Returns the names deleted. */
+  const evict = async (pending: ReadonlySet<string>): Promise<string[]> => {
+    const targets = evictionTargets(fs.list(), pending, keepN);
+    for (const name of targets) {
+      try {
+        await fs.remove(uriForName(name));
+      } catch {
+        // Best-effort: another scan will retry.
+      }
+    }
+    return targets;
+  };
+
+  return {uriFor, getLocalImage, put, evict};
+};
+
+export type ColorImageCache = ReturnType<typeof createColorImageCache>;

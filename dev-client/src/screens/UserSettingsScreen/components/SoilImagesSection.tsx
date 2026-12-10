@@ -29,6 +29,7 @@ import {
   Row,
   Text,
 } from 'terraso-mobile-client/components/NativeBaseAdapters';
+import {evictColorImageCache} from 'terraso-mobile-client/model/rawColor/colorImageCache.default';
 import {
   SoilImageDepth,
   SoilImageQueueEntry,
@@ -123,6 +124,9 @@ export const SoilImagesSection = () => {
             : {}),
         }),
       );
+      // The uploaded file is now retained by the cache (not deleted) — run
+      // keep-last-N so old uploaded bytes don't accumulate (§2b/§2f).
+      evictColorImageCache();
     },
     [dispatch],
   );

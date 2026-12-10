@@ -159,7 +159,20 @@ export const createSoilImageQueue = (deps: SoilImageQueueDeps) => {
     await deleteFiles(files);
   };
 
-  /** Drop one entry (e.g. after a successful upload) and delete its files. */
+  /** Drop one entry after a successful upload, KEEPING its files. Retention of
+   *  the bytes passes to the local image cache's keep-last-N (§2b) — the queue
+   *  only tracks what's still pending, so an uploaded entry leaves the list but
+   *  its file stays on disk for restore. */
+  const markUploaded = (id: string): void => {
+    const current = readIndex();
+    if (!current.some(e => e.id === id)) {
+      return;
+    }
+    writeIndex(current.filter(e => e.id !== id));
+    notify();
+  };
+
+  /** Drop one entry (e.g. a discarded capture) and delete its files. */
   const remove = async (id: string): Promise<void> => {
     const current = readIndex();
     const target = current.find(e => e.id === id);
@@ -218,6 +231,7 @@ export const createSoilImageQueue = (deps: SoilImageQueueDeps) => {
     enqueue,
     clear,
     remove,
+    markUploaded,
     markUploading,
     markQueued,
     markFailed,

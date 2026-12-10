@@ -37,7 +37,10 @@ import {soilImageQueue} from 'terraso-mobile-client/model/rawColor/soilImageQueu
 //
 // Per color-final-plan.md:
 //   - Sequential only (one entry at a time).
-//   - On success: queue.remove(id) → file deleted via queue's fs seam.
+//   - On success: queue.markUploaded(id) → entry leaves the pending list but
+//     its file is KEPT (retention passes to the local image cache's
+//     keep-last-N, §2b); an optional onUploaded(entry) seam records the "image
+//     on S3" markers + evicts.
 //   - On failure: queue.markFailed(id, reason); the entry stays visible so
 //     the user can re-tap Upload to retry.
 //   - A partial PUT caught by app-kill is handled by the queue's startup
@@ -217,6 +220,10 @@ export const runSequentialUpload = async (
       queue.markUploading(next.id);
       try {
         await uploadEntry(next);
+        // Keep the files — retention passes to the local image cache (§2b).
+        // Remove the entry from the pending list FIRST so onUploaded (which
+        // may run keep-last-N eviction) no longer sees this file as pending.
+        queue.markUploaded(next.id);
         try {
           await opts?.onUploaded?.(next);
         } catch (markErr) {
@@ -225,7 +232,6 @@ export const runSequentialUpload = async (
             markErr,
           );
         }
-        await queue.remove(next.id);
       } catch (err) {
         // Log a line per file so the console shows both the site/depth
         // context and the full error — the queue entry only keeps a

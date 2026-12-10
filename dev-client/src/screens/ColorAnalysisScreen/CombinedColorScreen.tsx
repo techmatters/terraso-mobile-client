@@ -70,6 +70,7 @@ import {
 } from 'terraso-mobile-client/model/color/quality';
 import {regionFullResCropBase64} from 'terraso-mobile-client/model/color/regionMeasurement';
 import {MunsellColor} from 'terraso-mobile-client/model/color/types';
+import {colorImageCache} from 'terraso-mobile-client/model/rawColor/colorImageCache.default';
 import {useSelectedReference} from 'terraso-mobile-client/model/rawColor/referenceColorSelection';
 import type {SoilImageFile} from 'terraso-mobile-client/model/rawColor/soilImageQueue';
 import {soilImageQueue} from 'terraso-mobile-client/model/rawColor/soilImageQueue.default';
@@ -734,29 +735,46 @@ const CombinedReview = ({
         site_id: pitProps.siteId,
         depthInterval: pitProps.depthInterval.depthInterval,
       });
-      // Queue the full-res capture for upload (shows up in Settings → Soil
-      // Images). Camera RAW captures supply both a JPEG and a DNG; picked
-      // files supply a JPEG (plus a DNG when a DNG was loaded). Dedup by
-      // (siteId, depth) is handled by the queue — a re-save replaces the
-      // previous entry. Mirrors the classic ColorAnalysisHomeScreen enqueue.
-      const files: SoilImageFile[] = [
-        {kind: 'jpeg', uri: photo.uri, contentType: 'image/jpeg'},
-      ];
-      if (dngUri) {
-        files.push({
-          kind: 'raw',
-          uri: dngUri,
-          contentType: 'image/x-adobe-dng',
-        });
-      }
-      soilImageQueue
-        .enqueue({
+      // Copy the full-res capture into the deterministic local cache (§2f),
+      // then queue those cache files for upload (shows up in Settings → Soil
+      // Images). Writing to the cache under the (siteId, depth, kind) name is
+      // what lets us re-open the image later without a re-download. Camera RAW
+      // captures supply both a JPEG and a DNG; picked files supply a JPEG (plus
+      // a DNG when one was loaded). Dedup by (siteId, depth) is handled by the
+      // queue — a re-save replaces the previous entry.
+      const depth = pitProps.depthInterval.depthInterval;
+      (async () => {
+        const jpegUri = await colorImageCache.put(
+          pitProps.siteId,
+          depth,
+          'jpeg',
+          photo.uri,
+        );
+        const files: SoilImageFile[] = [
+          {kind: 'jpeg', uri: jpegUri, contentType: 'image/jpeg'},
+        ];
+        if (dngUri) {
+          const rawUri = await colorImageCache.put(
+            pitProps.siteId,
+            depth,
+            'raw',
+            dngUri,
+          );
+          files.push({
+            kind: 'raw',
+            uri: rawUri,
+            contentType: 'image/x-adobe-dng',
+          });
+        }
+        await soilImageQueue.enqueue({
           siteId: pitProps.siteId,
           siteName,
-          depth: pitProps.depthInterval.depthInterval,
+          depth,
           files,
-        })
-        .catch(err => console.warn('[soilImageQueue] enqueue failed', err));
+        });
+      })().catch(err =>
+        console.warn('[soilImageQueue] cache/enqueue failed', err),
+      );
       // After an image save the host ColorScreen clears the photo session so
       // the Landing selector re-appears (§12 U2). Without a host handler this
       // screen IS the route's content, so a single pop returns to soil data.

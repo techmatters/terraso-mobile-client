@@ -113,6 +113,21 @@ describe('soilImageQueue', () => {
     expect(deleted).toEqual([]);
   });
 
+  test('markUploaded drops the entry but KEEPS its files', async () => {
+    const {queue, deleted, index} = makeQueue();
+    const e = await queue.enqueue(entry('s1', 0, 10, ['/x.dng', '/x.jpg']));
+    queue.markUploaded(e.id);
+    expect(index()).toHaveLength(0);
+    expect(deleted).toEqual([]);
+  });
+
+  test('markUploaded is a no-op for unknown id', async () => {
+    const {queue, index} = makeQueue();
+    await queue.enqueue(entry('s1', 0, 10, ['/x.jpg']));
+    queue.markUploaded('nonexistent');
+    expect(index()).toHaveLength(1);
+  });
+
   test('clear empties the queue and deletes every file', async () => {
     const {queue, deleted, index} = makeQueue();
     await queue.enqueue(entry('s1', 0, 10, ['/a.jpg']));

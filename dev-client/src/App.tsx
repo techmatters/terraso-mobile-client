@@ -42,6 +42,7 @@ import {AppWrappers} from 'terraso-mobile-client/app/AppWrappers';
 import {DevKeepAwake} from 'terraso-mobile-client/app/DevKeepAwake';
 import {wrapSentry} from 'terraso-mobile-client/app/Sentry';
 import {APP_CONFIG} from 'terraso-mobile-client/config';
+import {evictColorImageCache} from 'terraso-mobile-client/model/rawColor/colorImageCache.default';
 import {createStore} from 'terraso-mobile-client/store';
 import {flushDataIfBackendChanged} from 'terraso-mobile-client/store/backendSwitch';
 import {
@@ -95,6 +96,11 @@ const store = createStore(persistedReduxState);
 // stored only records the baseline and does not log out. Runs before anything
 // renders or syncs.
 flushDataIfBackendChanged(store.dispatch);
+
+// Opportunistic keep-last-N eviction of the local soil-image cache (§2f).
+// Un-uploaded files are protected (still referenced by the upload queue), so
+// this only ages out old *uploaded* bytes. Best-effort, fire-and-forget.
+evictColorImageCache();
 
 /* Developer FYI: To enable the Little Snitch tool to simulate offline mode without losing connection to Metro:
  * - Uncomment the code below
