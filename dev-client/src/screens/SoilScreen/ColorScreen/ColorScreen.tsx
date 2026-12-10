@@ -55,14 +55,30 @@ export const ColorScreen = (allProps: ColorScreenProps) => {
   const navigation = useNavigation();
   const data = useSelector(selectDepthDependentData(props));
 
+  // An image session opened on this screen (vs carried in the route from the
+  // camera round-trip): either a fresh pick/capture, or an existing image
+  // rehydrated from the local cache (which also carries its restored regions).
   const [picked, setPicked] = useState<
-    {photo: Photo; dngUri?: string} | undefined
+    | {photo: Photo; dngUri?: string; initialState?: ColorAnalysisContextState}
+    | undefined
   >();
   const activePhoto = photo ?? picked?.photo;
   const activeDng = dngUri ?? picked?.dngUri;
+  const activeInitialState = initialState ?? picked?.initialState;
 
   const onPickImage = useCallback(
     (p: Photo, d?: string) => setPicked({photo: p, dngUri: d}),
+    [],
+  );
+
+  // Re-open an existing image (restored from the cache + depth record) straight
+  // in the review, without the source picker.
+  const onOpenImage = useCallback(
+    (session: {
+      photo: Photo;
+      dngUri?: string;
+      initialState?: ColorAnalysisContextState;
+    }) => setPicked(session),
     [],
   );
 
@@ -101,14 +117,18 @@ export const ColorScreen = (allProps: ColorScreenProps) => {
               pitProps={props}
               photo={activePhoto}
               dngUri={activeDng}
-              initialState={initialState}
+              initialState={activeInitialState}
               existingColor={imageColor}
               onSaved={onSaved}
             />
           </SiteRoleContextProvider>
         ) : (
           <SoilPitInputScreenScaffold {...props}>
-            <ColorLanding {...props} onPickImage={onPickImage} />
+            <ColorLanding
+              {...props}
+              onPickImage={onPickImage}
+              onOpenImage={onOpenImage}
+            />
           </SoilPitInputScreenScaffold>
         )
       }

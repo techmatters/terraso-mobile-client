@@ -15,9 +15,9 @@
  * along with this program. If not, see https://www.gnu.org/licenses/.
  */
 
-import {useCallback} from 'react';
+import {useCallback, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {Pressable, StyleSheet} from 'react-native';
+import {ActivityIndicator, Pressable, StyleSheet} from 'react-native';
 
 import {DoneFab} from 'terraso-mobile-client/components/buttons/common/DoneFab';
 import {Icon} from 'terraso-mobile-client/components/icons/Icon';
@@ -40,7 +40,10 @@ import {
   munsellToString,
 } from 'terraso-mobile-client/model/color/colorConversions';
 import {MunsellColor} from 'terraso-mobile-client/model/color/types';
+import {colorImageCache} from 'terraso-mobile-client/model/rawColor/colorImageCache.default';
 import {useNavigation} from 'terraso-mobile-client/navigation/hooks/useNavigation';
+import {ColorAnalysisContextState} from 'terraso-mobile-client/screens/ColorAnalysisScreen/context/colorAnalysisContext';
+import {restoreImageSession} from 'terraso-mobile-client/screens/SoilScreen/ColorScreen/colorImageRestore';
 import {SoilPitInputScreenProps} from 'terraso-mobile-client/screens/SoilScreen/components/SoilPitInputScreenScaffold';
 import {useSelector} from 'terraso-mobile-client/store';
 import {selectDepthDependentData} from 'terraso-mobile-client/store/selectors';
@@ -51,14 +54,16 @@ const MethodCard = ({
   title,
   prompt,
   color,
+  loading,
   onPress,
 }: {
   title: string;
   prompt: string;
   color: MunsellColor | undefined;
+  loading?: boolean;
   onPress: () => void;
 }) => (
-  <Pressable onPress={onPress} accessibilityRole="button">
+  <Pressable onPress={onPress} accessibilityRole="button" disabled={loading}>
     <Row style={styles.card} alignItems="center" space="md">
       <Column flex={1}>
         <Text variant="body1-strong">{title}</Text>
@@ -80,7 +85,11 @@ const MethodCard = ({
           bg={`rgb(${munsellToRGB(color).join(', ')})`}
         />
       )}
-      <Icon name="chevron-right" color="action.active" />
+      {loading ? (
+        <ActivityIndicator />
+      ) : (
+        <Icon name="chevron-right" color="action.active" />
+      )}
     </Row>
   </Pressable>
 );
@@ -91,13 +100,42 @@ const MethodCard = ({
 // separately — everywhere else uses the backend-derived manual-wins colour.
 export const ColorLanding = ({
   onPickImage,
+  onOpenImage,
   ...props
 }: SoilPitInputScreenProps & {
   onPickImage: (photo: Photo, dngUri?: string) => void;
+  onOpenImage: (session: {
+    photo: Photo;
+    dngUri?: string;
+    initialState?: ColorAnalysisContextState;
+  }) => void;
 }) => {
   const {t} = useTranslation();
   const navigation = useNavigation();
   const data = useSelector(selectDepthDependentData(props));
+  const [restoring, setRestoring] = useState(false);
+
+  const depth = props.depthInterval.depthInterval;
+  // A previously-saved image is re-openable only when its file is still in the
+  // local cache (the S3 re-download path is backend-gated). When present, the
+  // Image card re-opens it directly instead of showing the source picker.
+  const hasLocalImage = !!colorImageCache.getLocalImage(
+    props.siteId,
+    depth,
+    'jpeg',
+  );
+
+  const onOpenExisting = useCallback(() => {
+    setRestoring(true);
+    restoreImageSession(props.siteId, depth, data)
+      .then(session => {
+        if (session) {
+          onOpenImage(session);
+        }
+      })
+      .catch(err => console.warn('[colorLanding] restore failed', err))
+      .finally(() => setRestoring(false));
+  }, [props.siteId, depth, data, onOpenImage]);
 
   const manualColor = fullMunsellColor({
     colorHue: data.colorManualHue,
@@ -147,7 +185,8 @@ export const ColorLanding = ({
               title={t('soil.color.method.image')}
               prompt={t('colorCamera.combined.automatic_entry')}
               color={imageColor}
-              onPress={onOpen}
+              loading={restoring}
+              onPress={hasLocalImage ? onOpenExisting : onOpen}
             />
           )}
         </ImagePicker>
