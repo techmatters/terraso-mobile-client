@@ -83,7 +83,10 @@ type Props = {
   // When provided, an edit badge on the preview jumps to the ROI crop editor so
   // the user can re-select the region without leaving for the review screen.
   onEditRoi?: () => void;
-  onDone: (color: LinearRgb) => void;
+  // Returns the kept-average colour AND the mean colours of the excluded
+  // (unchecked) buckets, so the caller can persist the exclusions for session
+  // restore (content-addressed by mean colour, not index — §2c).
+  onDone: (color: LinearRgb, excluded: LinearRgb[]) => void;
 };
 
 /**
@@ -133,6 +136,15 @@ export const DominantColorEditor = ({
 
   const resultLinear = useMemo(
     () => (hist ? keptAverageLinear(hist.buckets, kept) : null),
+    [hist, kept],
+  );
+
+  // Mean colours of the unchecked buckets (what the user excluded). Persisted
+  // on Done so a later restore can re-apply the same exclusions by matching
+  // each saved mean to the nearest recomputed bucket.
+  const excludedMeans = useMemo<LinearRgb[]>(
+    () =>
+      hist ? hist.buckets.filter((_, i) => !kept.has(i)).map(b => b.mean) : [],
     [hist, kept],
   );
 
@@ -245,7 +257,7 @@ export const DominantColorEditor = ({
         label={t('general.done')}
         leftIcon="check"
         disabled={!resultLinear}
-        onPress={() => resultLinear && onDone(resultLinear)}
+        onPress={() => resultLinear && onDone(resultLinear, excludedMeans)}
       />
     </ScreenScaffold>
   );

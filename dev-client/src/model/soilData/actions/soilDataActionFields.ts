@@ -79,12 +79,16 @@ export const DEPTH_DEPENDENT_SOIL_DATA_UPDATE_FIELDS = [
   'carbonates',
   'clayPercent',
   'colorChroma',
+  // Editor bucket exclusions (mean colours, content-addressed — §2c).
+  'colorExcludedBucketsRef',
+  'colorExcludedBucketsSoil',
   'colorHue',
-  // Dual-color image slot + session-restore fields (§2c/§2d). Excluded-bucket
-  // lists + upload markers (color*Uploaded) are added when those writers land
-  // (editor-exclusion capture; upload-success marker).
+  // Dual-color image slot + session-restore fields (§2c/§2d).
   'colorImageChroma',
   'colorImageHue',
+  // "Image on S3" markers, set on upload success (DateTime, §2a).
+  'colorImageJpegUploaded',
+  'colorImageRawUploaded',
   'colorImageValue',
   // Dual-color manual slot (§2d).
   'colorManualChroma',

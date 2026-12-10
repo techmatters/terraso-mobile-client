@@ -42,6 +42,8 @@ import {
   runSequentialUpload,
   useIsUploaderRunning,
 } from 'terraso-mobile-client/model/rawColor/soilImageUploader';
+import {updateDepthDependentSoilData} from 'terraso-mobile-client/model/soilData/soilDataSlice';
+import {useDispatch} from 'terraso-mobile-client/store';
 
 // Settings → Soil Images section. DEV-only (gated at the parent in
 // UserSettingsScreen via RestrictByFlag FF_testing).
@@ -99,8 +101,31 @@ const QueueRow = ({entry}: {entry: SoilImageQueueEntry}) => {
 
 export const SoilImagesSection = () => {
   const {t} = useTranslation();
+  const dispatch = useDispatch();
   const entries = useSoilImageQueue();
   const uploading = useIsUploaderRunning();
+
+  // On a successful upload, stamp the depth record's "image on S3" markers for
+  // the kinds that were uploaded (§2a). These sync like any other soil-data
+  // field; the S3 object key itself is deterministic so none is stored.
+  const onUploaded = useCallback(
+    (entry: SoilImageQueueEntry) => {
+      const uploadedAt = new Date().toISOString();
+      dispatch(
+        updateDepthDependentSoilData({
+          siteId: entry.siteId,
+          depthInterval: {start: entry.depth.start, end: entry.depth.end},
+          ...(entry.files.some(f => f.kind === 'jpeg')
+            ? {colorImageJpegUploaded: uploadedAt}
+            : {}),
+          ...(entry.files.some(f => f.kind === 'raw')
+            ? {colorImageRawUploaded: uploadedAt}
+            : {}),
+        }),
+      );
+    },
+    [dispatch],
+  );
 
   const onClear = useCallback(() => {
     // No confirmation modal — per color-final-plan.md "clear: no confirm".
@@ -117,11 +142,11 @@ export const SoilImagesSection = () => {
     } else {
       // Fire and forget — the uploader loop subscribes consumers via
       // useIsUploaderRunning, and each queue mutation re-renders the list.
-      runSequentialUpload().catch(err =>
+      runSequentialUpload(soilImageQueue, {onUploaded}).catch(err =>
         console.warn('[soilImageUploader] drain failed', err),
       );
     }
-  }, [uploading]);
+  }, [uploading, onUploaded]);
 
   if (entries.length === 0) {
     return (

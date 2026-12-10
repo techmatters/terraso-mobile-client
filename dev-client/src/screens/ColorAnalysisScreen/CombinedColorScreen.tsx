@@ -168,6 +168,10 @@ const ShareButton = ({photo, dngUri}: {photo: Photo; dngUri?: string}) => {
 type Mode = 'review' | 'crop-ref' | 'crop-soil' | 'edit-ref' | 'edit-soil';
 type Which = 'reference' | 'soil';
 type Overrides = {reference?: LinearRgb; soil?: LinearRgb};
+// The mean colours of the buckets the user excluded in the editor, per region.
+// Captured alongside `overrides` so a save can persist them (§2c); kept in sync
+// with `overrides` through every reset/swap.
+type Excluded = {reference?: LinearRgb[]; soil?: LinearRgb[]};
 
 export type CombinedColorProps = {
   pitProps: SoilPitInputScreenProps;
@@ -216,6 +220,7 @@ export const CombinedColorScreen = ({
   );
   const [soil, setSoil] = useState<CropResult | undefined>(initialState?.soil);
   const [overrides, setOverrides] = useState<Overrides>({});
+  const [excluded, setExcluded] = useState<Excluded>({});
   // The crop base64 fed to the dominant-colour editor. For a DNG it's the
   // raw-decoded ROI (not the ISP crop); for other formats it's the stored crop.
   const [editLoad, setEditLoad] = useState<
@@ -254,6 +259,7 @@ export const CombinedColorScreen = ({
     setReference(undefined);
     setSoil(undefined);
     setOverrides({});
+    setExcluded({});
     setMode('crop-ref');
   }, []);
 
@@ -368,10 +374,14 @@ export const CombinedColorScreen = ({
     [reference, recropFromEditor, openEditorFor],
   );
 
-  const onEditDone = useCallback((which: Which, color: LinearRgb) => {
-    setOverrides(o => ({...o, [which]: color}));
-    setMode('review');
-  }, []);
+  const onEditDone = useCallback(
+    (which: Which, color: LinearRgb, excludedMeans: LinearRgb[]) => {
+      setOverrides(o => ({...o, [which]: color}));
+      setExcluded(e => ({...e, [which]: excludedMeans}));
+      setMode('review');
+    },
+    [],
+  );
 
   // While editing a colour (a full-screen takeover rendered inside this screen,
   // not a pushed route), intercept back/gesture/hardware-back so it returns to
@@ -394,6 +404,7 @@ export const CombinedColorScreen = ({
         setReference(undefined);
         setSoil(undefined);
         setOverrides({});
+        setExcluded({});
         setMode('review');
       }
     });
@@ -404,6 +415,7 @@ export const CombinedColorScreen = ({
     setReference(soil);
     setSoil(reference);
     setOverrides(o => ({reference: o.soil, soil: o.reference}));
+    setExcluded(e => ({reference: e.soil, soil: e.reference}));
   }, [reference, soil]);
 
   // A functional setState for the context provider so any shared child that
@@ -461,7 +473,7 @@ export const CombinedColorScreen = ({
           setRecropFromEditor(true);
           setMode('crop-ref');
         }}
-        onDone={c => onEditDone('reference', c)}
+        onDone={(c, ex) => onEditDone('reference', c, ex)}
       />
     );
   }
@@ -475,7 +487,7 @@ export const CombinedColorScreen = ({
           setRecropFromEditor(true);
           setMode('crop-soil');
         }}
-        onDone={c => onEditDone('soil', c)}
+        onDone={(c, ex) => onEditDone('soil', c, ex)}
       />
     );
   }
@@ -585,6 +597,7 @@ export const CombinedColorScreen = ({
         reference={reference}
         soil={soil}
         overrides={overrides}
+        excluded={excluded}
         pitProps={pitProps}
         title={t('colorCamera.combined.title')}
         selectButton={selectButton}
@@ -607,6 +620,7 @@ type ReviewProps = {
   reference: CropResult;
   soil: CropResult;
   overrides: Overrides;
+  excluded: Excluded;
   pitProps: SoilPitInputScreenProps;
   title: string;
   selectButton: React.ReactNode;
@@ -624,6 +638,7 @@ const CombinedReview = ({
   reference,
   soil,
   overrides,
+  excluded,
   pitProps,
   title,
   selectButton,
@@ -707,6 +722,8 @@ const CombinedReview = ({
           colorSoilSample: measured?.soilLinear ?? null,
           colorReferenceRoi: reference.displayRoi ?? null,
           colorSoilRoi: soil.displayRoi ?? null,
+          colorExcludedBucketsRef: excluded.reference ?? null,
+          colorExcludedBucketsSoil: excluded.soil ?? null,
           colorReferenceCardId: selectedRef?.id ?? null,
         }),
       );
@@ -759,6 +776,7 @@ const CombinedReview = ({
     measured,
     reference,
     soil,
+    excluded,
     selectedRef,
     onSaved,
   ]);

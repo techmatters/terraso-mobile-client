@@ -189,6 +189,13 @@ export const isUploaderRunning = (): boolean => running;
  */
 export const runSequentialUpload = async (
   queue: SoilImageQueue = soilImageQueue,
+  opts?: {
+    // Called once per entry after all its files upload, BEFORE the entry is
+    // removed. Lets the caller record the "image on S3" markers on the depth
+    // record (colorImage*Uploaded). A throw here is logged but never flips the
+    // (successful) upload to failed.
+    onUploaded?: (entry: SoilImageQueueEntry) => void | Promise<void>;
+  },
 ): Promise<void> => {
   if (running) {
     return;
@@ -210,6 +217,14 @@ export const runSequentialUpload = async (
       queue.markUploading(next.id);
       try {
         await uploadEntry(next);
+        try {
+          await opts?.onUploaded?.(next);
+        } catch (markErr) {
+          console.warn(
+            '[soilImageUploader] onUploaded callback failed (upload still succeeded)',
+            markErr,
+          );
+        }
         await queue.remove(next.id);
       } catch (err) {
         // Log a line per file so the console shows both the site/depth
