@@ -642,11 +642,23 @@ tab-selection logic is **retired**.
 - Images saved before U2 added ROI persistence restore without ROIs (re-prompt crop) —
   expected; no migration planned.
 
+**UX decisions needing review (Option B):**
+- **Photo conditions leak past "cancel".** The image review's "back = cancel" discards the
+  unsaved colour/image (Option B), but the Dry/Moist + Even/Uneven selectors use the shared
+  autosave `PhotoConditions` component, which dispatches `updateDepthDependentSoilData` on
+  every change — so those two values persist immediately, *not* on Save, and survive a
+  cancel. Deferred pending UX review. To fully honour Option B, hold the two condition
+  values in local state in the review and write them in `onSave` alongside the colour
+  (diverging from the shared autosave component).
+- **Delete has no confirm.** Image + Manual deletes are plain inline (no ConfirmModal),
+  matching §12's simplified Manual; the app norm elsewhere is a confirm. Pick one and apply
+  to both.
+
 **Deferred optimizations / cleanup:**
-- Skip re-measurement on restore by reusing the saved `colorReferenceSample`/
-  `colorSoilSample` (needs `useColorPipeline` to accept pre-measured samples) — would make
-  DNG re-open render RAW once instead of twice.
 - Strip debug logging (`[colorPerf]`, `[photoColorAnalysis]`, …).
 - Remove dead pre-Landing code (`ManualWorkflow`/`CameraWorkflow`/`SwitchWorkflowButton`/
   in-screen `ColorDisplay`).
 - Auto-upload (P4): wifi + opt-in prefs gating `runSequentialUpload`.
+
+Done since this list was first written: per-region measurement + seed-from-stored-samples
+on reopen (the old "skip re-measurement" item); Option B back=cancel; per-screen deletes.
