@@ -26,6 +26,7 @@ import {
   colorImageCache,
   loadColorImage,
 } from 'terraso-mobile-client/model/rawColor/colorImageCache.default';
+import type {LinearRgb} from 'terraso-mobile-client/model/rawColor/types';
 import {CropResult} from 'terraso-mobile-client/screens/ColorAnalysisScreen/components/ColorCropScreen';
 import {ColorAnalysisContextState} from 'terraso-mobile-client/screens/ColorAnalysisScreen/context/colorAnalysisContext';
 
@@ -65,7 +66,13 @@ export type RestoredImageSession = {
   photo: Photo;
   dngUri?: string;
   initialState?: ColorAnalysisContextState;
+  // Stored per-region samples, so the pipeline skips re-measuring on reopen.
+  samples?: {reference?: LinearRgb; soil?: LinearRgb};
 };
+
+// Strip the GraphQL LinearRgb (which may carry a __typename) to a plain color.
+const sampleOf = (v: {r: number; g: number; b: number} | null | undefined) =>
+  v ? {r: v.r, g: v.g, b: v.b} : undefined;
 
 /**
  * Rehydrate an image-colour session for a depth from the local cache + the
@@ -95,11 +102,15 @@ export const restoreImageSession = async (
     undefined;
   const {width, height} = await imageSize(jpegUri);
   const photo: Photo = {uri: jpegUri, width, height};
+  const samples = {
+    reference: sampleOf(data.colorReferenceSample),
+    soil: sampleOf(data.colorSoilSample),
+  };
 
   const refRoi = data.colorReferenceRoi;
   const soilRoi = data.colorSoilRoi;
   if (!refRoi || !soilRoi) {
-    return {photo, dngUri};
+    return {photo, dngUri, samples};
   }
 
   // Rebuild both thumbnails from a SINGLE source render (one RAW decode for a
@@ -112,6 +123,7 @@ export const restoreImageSession = async (
   return {
     photo,
     dngUri,
+    samples,
     initialState: {
       reference: buildCrop(refRoi, refB64, photo),
       soil: buildCrop(soilRoi, soilB64, photo),

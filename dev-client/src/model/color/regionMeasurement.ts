@@ -178,6 +178,38 @@ const keptAverageFromJpeg = (base64: string): LinearRgb => {
 // full-res C++ median-cut as the RAW path. Falls back to the pure-JS jpeg path
 // (source crop → jpeg decode → median-cut) when native is unavailable (Android
 // < API 28) or can't open the uri (e.g. a content:// pick).
+// Single-region variant of measuredLinearFullRes. Measures ONE region so the
+// pipeline can re-measure a re-cropped region without re-decoding the other.
+// Same reduction (shadow-aware kept-average) and same native-first / JS-fallback
+// paths as the two-region version.
+export const measuredLinearRegion = async (
+  src: RegionSource,
+  roi: AnalysisRoi,
+): Promise<LinearRgb> => {
+  if (src.dngUri) {
+    const [buckets] = await histogramsFromDng({
+      dngUri: src.dngUri,
+      rois: [roi],
+      paletteSize: DEFAULT_PALETTE_SIZE,
+    });
+    return keptAverageFromBuckets(buckets);
+  }
+  const buckets = await photoHistogramBuckets({
+    photoUri: src.uri,
+    roi,
+    width: src.width,
+    height: src.height,
+    paletteSize: DEFAULT_PALETTE_SIZE,
+  });
+  if (buckets) {
+    return keptAverageFromBuckets(buckets);
+  }
+  const full = await fullResSource(src);
+  return keptAverageFromJpeg(
+    await cropToBase64(full.uri, full.width, full.height, roi),
+  );
+};
+
 export const measuredLinearFullRes = async (
   src: RegionSource,
   referenceRoi: AnalysisRoi,

@@ -25,6 +25,7 @@ import {fullMunsellColor} from 'terraso-mobile-client/model/color/colorConversio
 import {useNavigation} from 'terraso-mobile-client/navigation/hooks/useNavigation';
 import {CombinedColorScreen} from 'terraso-mobile-client/screens/ColorAnalysisScreen/CombinedColorScreen';
 import {ColorAnalysisContextState} from 'terraso-mobile-client/screens/ColorAnalysisScreen/context/colorAnalysisContext';
+import {RestoredImageSession} from 'terraso-mobile-client/screens/SoilScreen/ColorScreen/colorImageRestore';
 import {ColorLanding} from 'terraso-mobile-client/screens/SoilScreen/ColorScreen/ColorLanding';
 import {
   SoilPitInputScreenProps,
@@ -57,14 +58,15 @@ export const ColorScreen = (allProps: ColorScreenProps) => {
 
   // An image session opened on this screen (vs carried in the route from the
   // camera round-trip): either a fresh pick/capture, or an existing image
-  // rehydrated from the local cache (which also carries its restored regions).
-  const [picked, setPicked] = useState<
-    | {photo: Photo; dngUri?: string; initialState?: ColorAnalysisContextState}
-    | undefined
-  >();
+  // rehydrated from the local cache (which also carries its restored regions +
+  // stored samples).
+  const [picked, setPicked] = useState<RestoredImageSession | undefined>();
   const activePhoto = photo ?? picked?.photo;
   const activeDng = dngUri ?? picked?.dngUri;
   const activeInitialState = initialState ?? picked?.initialState;
+  // Stored samples only exist on a restored session; a fresh camera/pick has
+  // none, so the pipeline measures those from pixels.
+  const activeSamples = picked?.samples;
 
   const onPickImage = useCallback(
     (p: Photo, d?: string) => setPicked({photo: p, dngUri: d}),
@@ -74,11 +76,7 @@ export const ColorScreen = (allProps: ColorScreenProps) => {
   // Re-open an existing image (restored from the cache + depth record) straight
   // in the review, without the source picker.
   const onOpenImage = useCallback(
-    (session: {
-      photo: Photo;
-      dngUri?: string;
-      initialState?: ColorAnalysisContextState;
-    }) => setPicked(session),
+    (session: RestoredImageSession) => setPicked(session),
     [],
   );
 
@@ -118,6 +116,7 @@ export const ColorScreen = (allProps: ColorScreenProps) => {
               photo={activePhoto}
               dngUri={activeDng}
               initialState={activeInitialState}
+              initialSamples={activeSamples}
               existingColor={imageColor}
               onSaved={onSaved}
             />

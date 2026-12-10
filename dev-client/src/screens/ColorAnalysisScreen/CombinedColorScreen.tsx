@@ -186,6 +186,11 @@ export type CombinedColorProps = {
   photo?: Photo;
   dngUri?: string;
   initialState?: ColorAnalysisContextState;
+  // Stored per-region measured samples (from the depth record) when reopening a
+  // saved image. Seeded as `overrides` so the pipeline uses them directly and
+  // skips re-measuring the pixels; re-cropping a region clears its seed to force
+  // a fresh measurement.
+  initialSamples?: {reference?: LinearRgb; soil?: LinearRgb};
   // An already-saved colour for this depth. When present (and no image has been
   // picked yet), the screen shows a results view instead of the entry buttons —
   // the full image / ROIs aren't persisted, so those stay unavailable.
@@ -212,6 +217,7 @@ export const CombinedColorScreen = ({
   photo: initialPhoto,
   dngUri: initialDng,
   initialState,
+  initialSamples,
   existingColor,
   onEnterValues,
   onSaved,
@@ -226,7 +232,10 @@ export const CombinedColorScreen = ({
     initialState?.reference,
   );
   const [soil, setSoil] = useState<CropResult | undefined>(initialState?.soil);
-  const [overrides, setOverrides] = useState<Overrides>({});
+  // Seed from stored samples (restore) so the pipeline doesn't re-measure.
+  const [overrides, setOverrides] = useState<Overrides>(
+    () => initialSamples ?? {},
+  );
   const [excluded, setExcluded] = useState<Excluded>({});
   // The crop base64 fed to the dominant-colour editor. For a DNG it's the
   // raw-decoded ROI (not the ISP crop); for other formats it's the stored crop.
@@ -370,6 +379,9 @@ export const CombinedColorScreen = ({
   const onCropRef = useCallback(
     (crop: CropResult) => {
       setReference(crop);
+      // New region → drop the old sample so the pipeline re-measures it. The
+      // excluded-bucket list is intentionally kept (a re-crop doesn't reset it).
+      setOverrides(o => ({...o, reference: undefined}));
       if (recropFromEditor) {
         setRecropFromEditor(false);
         openEditorFor('reference', crop);
@@ -382,6 +394,7 @@ export const CombinedColorScreen = ({
   const onCropSoil = useCallback(
     (crop: CropResult) => {
       setSoil(crop);
+      setOverrides(o => ({...o, soil: undefined}));
       if (recropFromEditor) {
         setRecropFromEditor(false);
         openEditorFor('soil', crop);

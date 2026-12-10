@@ -15,18 +15,20 @@
  * along with this program. If not, see https://www.gnu.org/licenses/.
  */
 
-import {useEffect, useState} from 'react';
+import {useCallback, useEffect, useMemo, useState} from 'react';
 
+import {Photo} from 'terraso-mobile-client/components/inputs/image/ImagePicker';
 import {
   linearToSrgb255,
   measuredLinearFromJpegCrop,
   predictColorFromLinear,
   predictMhvcFromLinear,
 } from 'terraso-mobile-client/model/color/colorDetection';
-import {measuredLinearFullRes} from 'terraso-mobile-client/model/color/regionMeasurement';
+import {measuredLinearRegion} from 'terraso-mobile-client/model/color/regionMeasurement';
 import {ColorResult, MunsellHVC} from 'terraso-mobile-client/model/color/types';
 import {useSelectedReference} from 'terraso-mobile-client/model/rawColor/referenceColorSelection';
 import type {LinearRgb} from 'terraso-mobile-client/model/rawColor/types';
+import {CropResult} from 'terraso-mobile-client/screens/ColorAnalysisScreen/components/ColorCropScreen';
 import type {Rgb255} from 'terraso-mobile-client/screens/ColorAnalysisScreen/components/ColorPipelineGrid';
 import {useColorAnalysisContext} from 'terraso-mobile-client/screens/ColorAnalysisScreen/context/colorAnalysisContext';
 
@@ -35,6 +37,62 @@ const toRgb255 = (c: LinearRgb): Rgb255 => [
   linearToSrgb255(c.g),
   linearToSrgb255(c.b),
 ];
+
+// Measure a SINGLE region's sample, independent of the other region, so a
+// re-crop of one never re-decodes the other. Skipped (returns null) when the
+// region is absent or already has a provided sample (editor result / restored
+// stored sample). Measurement is CPU-bound (full-res decode + median-cut), so
+// it yields a frame first and is cancellable.
+const useRegionSample = (
+  region: CropResult | undefined,
+  skip: boolean,
+  photo: Photo,
+  dngUri: string | undefined,
+  onError: () => void,
+): LinearRgb | null => {
+  const [sample, setSample] = useState<LinearRgb | null>(null);
+  useEffect(() => {
+    if (!region || skip) {
+      setSample(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      (async () => {
+        try {
+          // Full-res pixels when we have the fractional ROI (raw pipeline for a
+          // DNG, source photo otherwise); fall back to the stored 200px crop for
+          // a legacy region with no displayRoi.
+          const m = region.displayRoi
+            ? await measuredLinearRegion(
+                {
+                  uri: photo.uri,
+                  width: photo.width,
+                  height: photo.height,
+                  dngUri,
+                },
+                region.displayRoi,
+              )
+            : measuredLinearFromJpegCrop(region.photo);
+          if (!cancelled) {
+            setSample(m);
+          }
+        } catch (err) {
+          if (!cancelled) {
+            console.warn('[colorPipeline] region measure failed', err);
+            setSample(null);
+            onError();
+          }
+        }
+      })();
+    }, 0);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [region, skip, photo, dngUri, onError]);
+  return sample;
+};
 
 export type PipelineMeasured = {
   referenceLinear: LinearRgb;
@@ -79,64 +137,78 @@ export const useColorPipeline = (overrides?: {
   } = useColorAnalysisContext();
   const {reference: selectedRef} = useSelectedReference();
 
-  const [raw, setRaw] = useState<{
-    referenceLinear: LinearRgb;
-    soilLinear: LinearRgb;
-  } | null>(null);
   const [error, setError] = useState(false);
+  const onError = useCallback(() => setError(true), []);
 
+  // A provided sample (`overrides`) is either the editor's curated colour or a
+  // stored sample seeded on restore. A region that has one is NOT measured; when
+  // both are provided (reopening a saved image) nothing is measured at all.
+  const overrideRef = overrides?.reference;
+  const overrideSoil = overrides?.soil;
+
+  // Clear the (rare) measurement error whenever the inputs change; each region
+  // re-asserts it on its own failure.
   useEffect(() => {
-    if (!reference || !soil) {
-      setRaw(null);
-      setError(false);
-      return;
-    }
-    let cancelled = false;
     setError(false);
-    // Measurement is CPU-bound (full-res decode + median-cut) — yield a frame
-    // first so the spinner can paint.
-    const timer = setTimeout(() => {
-      (async () => {
-        try {
-          // Measure on FULL-RES pixels when we have the fractional ROIs (raw
-          // pipeline for a DNG, source photo otherwise). Fall back to the
-          // stored 200px crops only for legacy regions with no displayRoi.
-          const m =
-            reference.displayRoi && soil.displayRoi
-              ? await measuredLinearFullRes(
-                  {
-                    uri: photo.uri,
-                    width: photo.width,
-                    height: photo.height,
-                    dngUri,
-                  },
-                  reference.displayRoi,
-                  soil.displayRoi,
-                )
-              : {
-                  reference: measuredLinearFromJpegCrop(reference.photo),
-                  soil: measuredLinearFromJpegCrop(soil.photo),
-                };
-          if (!cancelled) {
-            setRaw({referenceLinear: m.reference, soilLinear: m.soil});
-          }
-        } catch (err) {
-          if (!cancelled) {
-            console.warn('[colorPipeline] measure failed', err);
-            setRaw(null);
-            setError(true);
-          }
-        }
-      })();
-    }, 0);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [reference, soil, dngUri, photo]);
+  }, [reference, soil, photo, dngUri]);
 
+  // Measure the two regions INDEPENDENTLY — re-cropping one never re-decodes the
+  // other, and a region with a provided sample is skipped.
+  const rawRef = useRegionSample(
+    reference,
+    !!overrideRef,
+    photo,
+    dngUri,
+    onError,
+  );
+  const rawSoil = useRegionSample(soil, !!overrideSoil, photo, dngUri, onError);
+
+  // Effective per-region samples: a provided sample wins, else the measured one.
+  const referenceLinear = overrideRef ?? rawRef ?? undefined;
+  const soilLinear = overrideSoil ?? rawSoil ?? undefined;
   const hasInputs = !!reference && !!soil;
-  if (!raw) {
+  const haveSamples = !!referenceLinear && !!soilLinear;
+
+  // The cheap tail — correction + Munsell — recomputes ONLY when a sample or the
+  // selected reference card changes (not on every render, and never from a
+  // re-render triggered elsewhere).
+  const predicted = useMemo(
+    () =>
+      referenceLinear && soilLinear && selectedRef
+        ? predictMhvcFromLinear(
+            referenceLinear,
+            soilLinear,
+            selectedRef.expected,
+          )
+        : undefined,
+    [referenceLinear, soilLinear, selectedRef],
+  );
+  const colorResult = useMemo(
+    () =>
+      referenceLinear && soilLinear && selectedRef
+        ? predictColorFromLinear(
+            referenceLinear,
+            soilLinear,
+            selectedRef.expected,
+          )
+        : null,
+    [referenceLinear, soilLinear, selectedRef],
+  );
+  const measured = useMemo(
+    () =>
+      referenceLinear && soilLinear
+        ? {
+            referenceLinear,
+            soilLinear,
+            referenceRgb: toRgb255(referenceLinear),
+            soilRgb: toRgb255(soilLinear),
+            predicted,
+          }
+        : null,
+    [referenceLinear, soilLinear, predicted],
+  );
+
+  if (!haveSamples) {
     return {
       loading: hasInputs && !error,
       measured: null,
@@ -144,29 +216,5 @@ export const useColorPipeline = (overrides?: {
       error,
     };
   }
-
-  const referenceLinear = overrides?.reference ?? raw.referenceLinear;
-  const soilLinear = overrides?.soil ?? raw.soilLinear;
-  const predicted = selectedRef
-    ? predictMhvcFromLinear(referenceLinear, soilLinear, selectedRef.expected)
-    : undefined;
-
-  return {
-    loading: false,
-    error: false,
-    measured: {
-      referenceLinear,
-      soilLinear,
-      referenceRgb: toRgb255(referenceLinear),
-      soilRgb: toRgb255(soilLinear),
-      predicted,
-    },
-    colorResult: selectedRef
-      ? predictColorFromLinear(
-          referenceLinear,
-          soilLinear,
-          selectedRef.expected,
-        )
-      : null,
-  };
+  return {loading: false, error: false, measured, colorResult};
 };
