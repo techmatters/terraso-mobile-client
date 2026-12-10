@@ -1893,7 +1893,7 @@
         },
         "combined": {
             "title": "TK Soil color",
-            "select_image": "TK Read Color from Image",
+            "select_image": "TK Load new image",
             "cropping": "TK Select the reference and soil regions.",
             "result": "TK Soil color result",
             "manual_entry": "TK Enter Color Manually",

@@ -1893,7 +1893,7 @@
         },
         "combined": {
             "title": "Soil color",
-            "select_image": "Read Color from Image",
+            "select_image": "Load new image",
             "cropping": "Select the reference and soil regions.",
             "result": "Soil color result",
             "manual_entry": "Enter Color Manually",

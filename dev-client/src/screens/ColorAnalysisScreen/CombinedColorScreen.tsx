@@ -29,6 +29,7 @@ import Share from 'react-native-share';
 import {trackSoilObservation} from 'terraso-mobile-client/analytics/soilObservationTracking';
 import {ContainedButton} from 'terraso-mobile-client/components/buttons/ContainedButton';
 import {Fab} from 'terraso-mobile-client/components/buttons/Fab';
+import {IconButton} from 'terraso-mobile-client/components/buttons/icons/IconButton';
 import {
   decodeBase64Jpg,
   ImagePicker,
@@ -153,11 +154,11 @@ const ShareButton = ({photo, dngUri}: {photo: Photo; dngUri?: string}) => {
     }
   }, [photo.uri, dngUri]);
   return (
-    <ContainedButton
-      label={t('colorCamera.combined.share')}
-      size="lg"
-      stretchToFit={true}
-      leftIcon="share"
+    <IconButton
+      type="sm"
+      variant="normal-filled"
+      name="share"
+      accessibilityLabel={t('colorCamera.combined.share')}
       onPress={onShare}
     />
   );
@@ -786,16 +787,22 @@ const CombinedReview = ({
       <SafeScrollViewWithFab>
         <Column padding="md" space="md">
           {enterManuallyButton}
+
+          <Box position="relative">
+            <PhotoWithRois
+              photo={photo}
+              reference={reference}
+              soil={soil}
+              onReCrop={onReCrop}
+            />
+            {shareButton && (
+              <Box position="absolute" top="4px" right="4px">
+                {shareButton}
+              </Box>
+            )}
+          </Box>
+
           {selectButton}
-
-          <PhotoWithRois
-            photo={photo}
-            reference={reference}
-            soil={soil}
-            onReCrop={onReCrop}
-          />
-
-          {shareButton}
 
           <ReferenceColorPicker />
 
