@@ -34,8 +34,6 @@ import {RestrictBySiteRole} from 'terraso-mobile-client/components/restrictions/
 import {SiteRoleContextProvider} from 'terraso-mobile-client/context/SiteRoleContext';
 import {
   fullMunsellColor,
-  munsellToRGB,
-  munsellToString,
   parseMunsellHue,
   renderMunsellHue,
 } from 'terraso-mobile-client/model/color/colorConversions';
@@ -57,6 +55,7 @@ import {
   soilColorHues,
   updateDepthDependentSoilData,
 } from 'terraso-mobile-client/model/soilData/soilDataSlice';
+import {ColorDisplay} from 'terraso-mobile-client/screens/SoilScreen/ColorScreen/components/ColorDisplay';
 import {
   SoilPitInputScreenProps,
   SoilPitInputScreenScaffold,
@@ -234,19 +233,7 @@ export const ManualColorScreen = (props: SoilPitInputScreenProps) => {
             )}
           </Row>
 
-          {manualColor && (
-            <Row alignItems="center" space="md">
-              <Box
-                width="48px"
-                height="48px"
-                borderWidth="1px"
-                borderColor="grey.700"
-                borderRadius="4px"
-                bg={`rgb(${munsellToRGB(manualColor).join(', ')})`}
-              />
-              <Heading variant="h6">{munsellToString(manualColor)}</Heading>
-            </Row>
-          )}
+          {manualColor && <ColorDisplay variant="lg" color={manualColor} />}
 
           <RestrictBySiteRole role={SITE_EDITOR_ROLES}>
             {manualColor && (
