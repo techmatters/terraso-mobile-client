@@ -959,10 +959,13 @@ const CombinedReview = ({
           <ColorPipelineGrid
             reference={referenceColumn}
             soil={soilColumn}
-            onSelectColor={onEdit}
-            onSelectPhoto={onReCrop}
+            // The ROI (re-crop), histogram (editor) and swap edits need pixels —
+            // hide them in a samples-only session. The reference-card picker
+            // stays, so the user can still re-pick the card with no image.
+            onSelectColor={photo ? onEdit : undefined}
+            onSelectPhoto={photo ? onReCrop : undefined}
             onSelectReferenceCard={() => refSheetRef.current?.onOpen()}
-            onSwap={onSwap}
+            onSwap={photo ? onSwap : undefined}
           />
           <ReferenceCardSheet sheetRef={refSheetRef} />
 

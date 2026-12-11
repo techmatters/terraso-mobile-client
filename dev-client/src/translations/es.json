@@ -1905,7 +1905,7 @@
             "measure_failed": "TK Couldn't read the color from this image. Try re-cropping or a different photo.",
             "load_image": "TK Load image",
             "load_failed": "TK Couldn't load the image. Check your connection and try again.",
-            "no_image": "TK No image"
+            "no_image": "TK Image not available"
         }
     }
 }
