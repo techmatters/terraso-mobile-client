@@ -25,7 +25,10 @@ import {fullMunsellColor} from 'terraso-mobile-client/model/color/colorConversio
 import {useNavigation} from 'terraso-mobile-client/navigation/hooks/useNavigation';
 import {CombinedColorScreen} from 'terraso-mobile-client/screens/ColorAnalysisScreen/CombinedColorScreen';
 import {ColorAnalysisContextState} from 'terraso-mobile-client/screens/ColorAnalysisScreen/context/colorAnalysisContext';
-import {RestoredImageSession} from 'terraso-mobile-client/screens/SoilScreen/ColorScreen/colorImageRestore';
+import {
+  downloadImageSession,
+  RestoredImageSession,
+} from 'terraso-mobile-client/screens/SoilScreen/ColorScreen/colorImageRestore';
 import {ColorLanding} from 'terraso-mobile-client/screens/SoilScreen/ColorScreen/ColorLanding';
 import {
   SoilPitInputScreenProps,
@@ -67,18 +70,38 @@ export const ColorScreen = (allProps: ColorScreenProps) => {
   // Stored samples only exist on a restored session; a fresh camera/pick has
   // none, so the pipeline measures those from pixels.
   const activeSamples = picked?.samples;
+  const activeLoadable = picked?.loadable;
+  // Any opened session — a route-carried camera photo, or a pick/restore
+  // (which may be samples-only, with no photo). Drives whether we show the
+  // image screen vs the Landing.
+  const hasSession = !!photo || !!picked;
 
   const onPickImage = useCallback(
     (p: Photo, d?: string) => setPicked({photo: p, dngUri: d}),
     [],
   );
 
-  // Re-open an existing image (restored from the cache + depth record) straight
-  // in the review, without the source picker.
+  // Re-open an existing session (full local image, or samples-only) straight in
+  // the review, without the source picker.
   const onOpenImage = useCallback(
     (session: RestoredImageSession) => setPicked(session),
     [],
   );
+
+  // Explicit Load (samples-only session): download the image from S3 and swap
+  // in the full photo-present session. Throws on failure so the review shows an
+  // error and keeps the Load button.
+  const onLoad = useCallback(async () => {
+    const full = await downloadImageSession(
+      props.siteId,
+      props.depthInterval.depthInterval,
+      data,
+    );
+    if (!full) {
+      throw new Error('No image available to load');
+    }
+    setPicked(full);
+  }, [props.siteId, props.depthInterval, data]);
 
   // End the active photo session so the Landing selector re-appears: drop the
   // locally-picked photo and clear the route-carried camera photo (the preview
@@ -109,16 +132,18 @@ export const ColorScreen = (allProps: ColorScreenProps) => {
   return (
     <ScreenDataRequirements requirements={requirements}>
       {() =>
-        activePhoto ? (
+        hasSession ? (
           <SiteRoleContextProvider siteId={props.siteId}>
             <CombinedColorScreen
-              key={activePhoto.uri}
+              key={activePhoto?.uri ?? 'no-photo'}
               pitProps={props}
               photo={activePhoto}
               dngUri={activeDng}
               initialState={activeInitialState}
               initialSamples={activeSamples}
               existingColor={imageColor}
+              loadable={activeLoadable}
+              onLoad={onLoad}
               onSaved={endImageSession}
               onCancel={endImageSession}
             />

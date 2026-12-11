@@ -18,6 +18,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {
+  ActivityIndicator,
   Image,
   Pressable,
   Text as RNText,
@@ -208,6 +209,12 @@ export type CombinedColorProps = {
   // saving — Option B "back = cancel": discard the unsaved session and return
   // to the Landing. Same host-clearing as onSaved; only the trigger differs.
   onCancel?: () => void;
+  // Samples-only session: there's no local image but one is on S3 — the review
+  // shows a Load button instead of the photo.
+  loadable?: boolean;
+  // Downloads the image for a samples-only session; resolves once the host has
+  // swapped in the full photo session, rejects on failure.
+  onLoad?: () => Promise<void>;
 };
 
 /**
@@ -229,6 +236,8 @@ export const CombinedColorScreen = ({
   onEnterValues,
   onSaved,
   onCancel,
+  loadable,
+  onLoad,
 }: CombinedColorProps) => {
   const {t} = useTranslation();
   const [photo, setPhoto] = useState<Photo | undefined>(initialPhoto);
@@ -379,10 +388,17 @@ export const CombinedColorScreen = ({
   );
 
   // Re-crop launched from the review screen (not the editor).
-  const onReCrop = useCallback((which: Which) => {
-    setRecropFromEditor(false);
-    setMode(which === 'reference' ? 'crop-ref' : 'crop-soil');
-  }, []);
+  const onReCrop = useCallback(
+    (which: Which) => {
+      // Re-cropping needs the pixels; a no-op in a samples-only session.
+      if (!photo) {
+        return;
+      }
+      setRecropFromEditor(false);
+      setMode(which === 'reference' ? 'crop-ref' : 'crop-soil');
+    },
+    [photo],
+  );
 
   const onCropRef = useCallback(
     (crop: CropResult) => {
@@ -550,10 +566,11 @@ export const CombinedColorScreen = ({
     />
   ) : null;
 
-  // No image picked yet: a results view (a colour already exists — only the
-  // result + conditions are shown, since the image/ROIs aren't persisted) or
-  // the flat entry menu (Manual Entry / Automatic Entry).
-  if (!photo || !reference || !soil) {
+  // No regions yet (and not mid-crop): the flat entry menu / result view. Note
+  // we DON'T require a photo here — a samples-only session (reference+soil
+  // rebuilt from the record, no image) still opens the review below so the user
+  // can re-pick the card or Load the image.
+  if (!reference || !soil) {
     return (
       <ScreenScaffold
         AppBar={<AppBar title={t('colorCamera.combined.title')} />}>
@@ -616,7 +633,10 @@ export const CombinedColorScreen = ({
   return (
     <ColorAnalysisContext.Provider
       value={{
-        photo,
+        // A samples-only session has no photo; the context type requires one,
+        // but the pipeline never reads it then (both samples are seeded, so no
+        // measurement runs). Pass a placeholder to satisfy the type.
+        photo: photo ?? EMPTY_PHOTO,
         pitProps,
         dngUri,
         state: {reference, soil},
@@ -634,20 +654,30 @@ export const CombinedColorScreen = ({
         selectButton={selectButton}
         enterManuallyButton={enterManuallyButton}
         shareButton={
-          fromCamera ? <ShareButton photo={photo} dngUri={dngUri} /> : null
+          photo && fromCamera ? (
+            <ShareButton photo={photo} dngUri={dngUri} />
+          ) : null
         }
         onEdit={openEditor}
         onReCrop={onReCrop}
         onSwap={onSwap}
         onSaved={onSaved}
         existingColor={existingColor}
+        loadable={loadable}
+        onLoad={onLoad}
       />
     </ColorAnalysisContext.Provider>
   );
 };
 
+// Placeholder for the context's required `photo` in a samples-only session
+// (never dereferenced — measurement is skipped when both samples are seeded).
+const EMPTY_PHOTO: Photo = {uri: '', width: 0, height: 0};
+
 type ReviewProps = {
-  photo: Photo;
+  // Absent for a samples-only session (no local image): the image area shows a
+  // Load button / no-image placeholder instead of the photo.
+  photo?: Photo;
   dngUri?: string;
   reference: CropResult;
   soil: CropResult;
@@ -664,6 +694,8 @@ type ReviewProps = {
   onSaved?: () => void;
   // The depth's saved image colour, if any — gates the in-screen Delete.
   existingColor?: MunsellColor;
+  loadable?: boolean;
+  onLoad?: () => Promise<void>;
 };
 
 const CombinedReview = ({
@@ -683,6 +715,8 @@ const CombinedReview = ({
   onSwap,
   onSaved,
   existingColor,
+  loadable,
+  onLoad,
 }: ReviewProps) => {
   const {t} = useTranslation();
   const dispatch = useDispatch();
@@ -693,6 +727,25 @@ const CombinedReview = ({
   const {reference: selectedRef} = useSelectedReference();
   const {measured, colorResult, loading, error} = useColorPipeline(overrides);
   const refSheetRef = useRef<ModalHandle>(null);
+
+  // Explicit Load of a samples-only session's image (from S3). Local state for
+  // the in-progress spinner + error; on success the host swaps in the full
+  // photo session, which remounts this screen and resets these.
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState(false);
+  const doLoad = useCallback(() => {
+    if (!onLoad) {
+      return;
+    }
+    setDownloading(true);
+    setDownloadError(false);
+    onLoad()
+      .catch(err => {
+        console.warn('[combinedColor] image load failed', err);
+        setDownloadError(true);
+      })
+      .finally(() => setDownloading(false));
+  }, [onLoad]);
 
   const displayColor: MunsellColor | undefined = colorResult
     ? 'result' in colorResult
@@ -772,46 +825,49 @@ const CombinedReview = ({
         site_id: pitProps.siteId,
         depthInterval: pitProps.depthInterval.depthInterval,
       });
-      // Copy the full-res capture into the deterministic local cache (§2f),
-      // then queue those cache files for upload (shows up in Settings → Soil
-      // Images). Writing to the cache under the (siteId, depth, kind) name is
-      // what lets us re-open the image later without a re-download. Camera RAW
-      // captures supply both a JPEG and a DNG; picked files supply a JPEG (plus
-      // a DNG when one was loaded). Dedup by (siteId, depth) is handled by the
-      // queue — a re-save replaces the previous entry.
+      // Copy the full-res capture into the deterministic local cache (§2f), then
+      // queue those cache files for upload. Only when there's an actual image —
+      // a samples-only save (e.g. changing the reference card with no image)
+      // writes the colour fields above but has nothing to cache or upload.
+      // Camera RAW captures supply both a JPEG and a DNG; picked files supply a
+      // JPEG (plus a DNG when one was loaded). Dedup by (siteId, depth) is
+      // handled by the queue — a re-save replaces the previous entry.
       const depth = pitProps.depthInterval.depthInterval;
-      (async () => {
-        const jpegUri = await colorImageCache.put(
-          pitProps.siteId,
-          depth,
-          'jpeg',
-          photo.uri,
-        );
-        const files: SoilImageFile[] = [
-          {kind: 'jpeg', uri: jpegUri, contentType: 'image/jpeg'},
-        ];
-        if (dngUri) {
-          const rawUri = await colorImageCache.put(
+      if (photo) {
+        const capture = photo;
+        (async () => {
+          const jpegUri = await colorImageCache.put(
             pitProps.siteId,
             depth,
-            'raw',
-            dngUri,
+            'jpeg',
+            capture.uri,
           );
-          files.push({
-            kind: 'raw',
-            uri: rawUri,
-            contentType: 'image/x-adobe-dng',
+          const files: SoilImageFile[] = [
+            {kind: 'jpeg', uri: jpegUri, contentType: 'image/jpeg'},
+          ];
+          if (dngUri) {
+            const rawUri = await colorImageCache.put(
+              pitProps.siteId,
+              depth,
+              'raw',
+              dngUri,
+            );
+            files.push({
+              kind: 'raw',
+              uri: rawUri,
+              contentType: 'image/x-adobe-dng',
+            });
+          }
+          await soilImageQueue.enqueue({
+            siteId: pitProps.siteId,
+            siteName,
+            depth,
+            files,
           });
-        }
-        await soilImageQueue.enqueue({
-          siteId: pitProps.siteId,
-          siteName,
-          depth,
-          files,
-        });
-      })().catch(err =>
-        console.warn('[soilImageQueue] cache/enqueue failed', err),
-      );
+        })().catch(err =>
+          console.warn('[soilImageQueue] cache/enqueue failed', err),
+        );
+      }
       // After an image save the host ColorScreen clears the photo session so
       // the Landing selector re-appears (§12 U2). Without a host handler this
       // screen IS the route's content, so a single pop returns to soil data.
@@ -826,7 +882,7 @@ const CombinedReview = ({
     dispatch,
     navigation,
     pitProps,
-    photo.uri,
+    photo,
     dngUri,
     siteName,
     measured,
@@ -879,13 +935,22 @@ const CombinedReview = ({
         <Column padding="md" space="md">
           {enterManuallyButton}
 
-          <PhotoWithRois
-            photo={photo}
-            reference={reference}
-            soil={soil}
-            onReCrop={onReCrop}
-            shareButton={shareButton}
-          />
+          {photo ? (
+            <PhotoWithRois
+              photo={photo}
+              reference={reference}
+              soil={soil}
+              onReCrop={onReCrop}
+              shareButton={shareButton}
+            />
+          ) : (
+            <NoPhotoArea
+              loadable={!!loadable}
+              loading={downloading}
+              error={downloadError}
+              onLoad={doLoad}
+            />
+          )}
 
           {selectButton}
 
@@ -964,6 +1029,54 @@ const ReferenceCardSheet = ({
     <FormOverlaySheet ref={sheetRef}>
       <SelectMenuList<string, false> {...selectProps} modalRef={sheetRef} />
     </FormOverlaySheet>
+  );
+};
+
+// Image area for a samples-only session (no local image). Shows a Load button
+// when the image is on S3 (loadable), a spinner while downloading, and an
+// inline error on failure; otherwise a plain "no image" placeholder. The result
+// + card picker below still work, so the user can re-pick the reference card.
+const NoPhotoArea = ({
+  loadable,
+  loading,
+  error,
+  onLoad,
+}: {
+  loadable: boolean;
+  loading: boolean;
+  error: boolean;
+  onLoad: () => void;
+}) => {
+  const {t} = useTranslation();
+  return (
+    <Box
+      width="100%"
+      style={styles.noPhotoBox}
+      alignSelf="center"
+      backgroundColor="#D9D9D9"
+      alignItems="center"
+      justifyContent="center">
+      {loading ? (
+        <ActivityIndicator size="large" />
+      ) : loadable ? (
+        <Column alignItems="center" space="sm" padding="md">
+          {error && (
+            <Text variant="body2" color="error.main" textAlign="center">
+              {t('colorCamera.combined.load_failed')}
+            </Text>
+          )}
+          <ContainedButton
+            label={t('colorCamera.combined.load_image')}
+            leftIcon="file-download"
+            onPress={onLoad}
+          />
+        </Column>
+      ) : (
+        <Text variant="body2" color="text.secondary">
+          {t('colorCamera.combined.no_image')}
+        </Text>
+      )}
+    </Box>
   );
 };
 
@@ -1095,6 +1208,7 @@ const RoiRect = ({
 const styles = StyleSheet.create({
   photo: {width: '100%', height: '100%'},
   photoBox: {maxHeight: 320},
+  noPhotoBox: {aspectRatio: 4 / 3, maxHeight: 320, borderRadius: 4},
   roiRect: {position: 'absolute', borderWidth: 2},
   roiLabel: {position: 'absolute', paddingHorizontal: 4, paddingVertical: 1},
   roiLabelText: {color: '#fff', fontSize: 11, fontWeight: '600'},

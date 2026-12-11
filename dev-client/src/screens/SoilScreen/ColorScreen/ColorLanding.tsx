@@ -42,8 +42,11 @@ import {
 import {MunsellColor} from 'terraso-mobile-client/model/color/types';
 import {colorImageCache} from 'terraso-mobile-client/model/rawColor/colorImageCache.default';
 import {useNavigation} from 'terraso-mobile-client/navigation/hooks/useNavigation';
-import {ColorAnalysisContextState} from 'terraso-mobile-client/screens/ColorAnalysisScreen/context/colorAnalysisContext';
-import {restoreImageSession} from 'terraso-mobile-client/screens/SoilScreen/ColorScreen/colorImageRestore';
+import {
+  RestoredImageSession,
+  restoreImageMetaOnly,
+  restoreImageSession,
+} from 'terraso-mobile-client/screens/SoilScreen/ColorScreen/colorImageRestore';
 import {SoilPitInputScreenProps} from 'terraso-mobile-client/screens/SoilScreen/components/SoilPitInputScreenScaffold';
 import {useSelector} from 'terraso-mobile-client/store';
 import {selectDepthDependentData} from 'terraso-mobile-client/store/selectors';
@@ -104,11 +107,7 @@ export const ColorLanding = ({
   ...props
 }: SoilPitInputScreenProps & {
   onPickImage: (photo: Photo, dngUri?: string) => void;
-  onOpenImage: (session: {
-    photo: Photo;
-    dngUri?: string;
-    initialState?: ColorAnalysisContextState;
-  }) => void;
+  onOpenImage: (session: RestoredImageSession) => void;
 }) => {
   const {t} = useTranslation();
   const navigation = useNavigation();
@@ -116,19 +115,24 @@ export const ColorLanding = ({
   const [restoring, setRestoring] = useState(false);
 
   const depth = props.depthInterval.depthInterval;
-  // A previously-saved image is re-openable when its file is still in the local
-  // cache OR it was uploaded to S3 (marker set → re-downloadable). When so, the
-  // Image card re-opens it directly instead of showing the source picker.
-  const hasImage =
-    !!colorImageCache.getLocalImage(props.siteId, depth, 'jpeg') ||
-    data.colorImageJpegUploaded != null;
+  // Open the image screen (instead of the source picker) when there's anything
+  // to show: a locally-cached image, OR stored samples (so the user can re-pick
+  // the reference card / Load the image even with no local file).
+  const hasLocal = !!colorImageCache.getLocalImage(props.siteId, depth, 'jpeg');
+  const hasSamples =
+    data.colorReferenceSample != null && data.colorSoilSample != null;
+  const canOpenImage = hasLocal || hasSamples;
 
+  // Full local restore when the file is present; otherwise the samples-only
+  // session (no decode/network) which offers a Load button when downloadable.
   const onOpenExisting = useCallback(() => {
     setRestoring(true);
     restoreImageSession(props.siteId, depth, data)
       .then(session => {
-        if (session) {
-          onOpenImage(session);
+        const resolved =
+          session ?? restoreImageMetaOnly(props.siteId, depth, data);
+        if (resolved) {
+          onOpenImage(resolved);
         }
       })
       .catch(err => console.warn('[colorLanding] restore failed', err))
@@ -184,7 +188,7 @@ export const ColorLanding = ({
               prompt={t('colorCamera.combined.automatic_entry')}
               color={imageColor}
               loading={restoring}
-              onPress={hasImage ? onOpenExisting : onOpen}
+              onPress={canOpenImage ? onOpenExisting : onOpen}
             />
           )}
         </ImagePicker>

@@ -41,13 +41,11 @@ const imageSize = (uri: string): Promise<{width: number; height: number}> =>
 // the base64 small and fast to decode.
 const THUMB_MAX_DIM = 256;
 
+type Roi = {x: number; y: number; w: number; h: number};
+
 // Rebuild a region CropResult from a saved fractional ROI + its freshly-cropped
 // thumbnail. Crop pixel coords derive from the ROI × the photo dims.
-const buildCrop = (
-  roi: {x: number; y: number; w: number; h: number},
-  base64: string,
-  photo: Photo,
-): CropResult => ({
+const buildCrop = (roi: Roi, base64: string, photo: Photo): CropResult => ({
   photo: {
     uri: photo.uri,
     base64,
@@ -62,59 +60,58 @@ const buildCrop = (
   displayRoi: {x: roi.x, y: roi.y, w: roi.w, h: roi.h},
 });
 
+// A region CropResult with NO pixels — used for the no-photo (samples-only)
+// session, where the grid cell is blank and only the ROI matters (for a later
+// save / re-crop once an image is present).
+const blankCrop = (roi?: Roi): CropResult => ({
+  photo: {uri: '', base64: '', width: 0, height: 0},
+  crop: {left: 0, top: 0, size: 0},
+  displayRoi: roi ? {x: roi.x, y: roi.y, w: roi.w, h: roi.h} : undefined,
+});
+
 export type RestoredImageSession = {
-  photo: Photo;
+  // Absent in the samples-only (no-image) session; present once the image is
+  // local (or has been downloaded via Load).
+  photo?: Photo;
   dngUri?: string;
   initialState?: ColorAnalysisContextState;
-  // Stored per-region samples, so the pipeline skips re-measuring on reopen.
+  // Stored per-region samples, so the pipeline skips re-measuring on reopen and
+  // the result is shown even with no image.
   samples?: {reference?: LinearRgb; soil?: LinearRgb};
+  // True when there's no local image but one is on S3 (uploaded marker set) —
+  // the review offers a Load button.
+  loadable?: boolean;
 };
 
 // Strip the GraphQL LinearRgb (which may carry a __typename) to a plain color.
 const sampleOf = (v: {r: number; g: number; b: number} | null | undefined) =>
   v ? {r: v.r, g: v.g, b: v.b} : undefined;
 
-/**
- * Rehydrate an image-colour session for a depth from the local cache + the
- * synced depth record (§4). The JPEG resolves to a local file, or — when it was
- * uploaded (marker set) but the local copy was evicted / is on another device —
- * a fresh download of the backend's presigned GET. Returns null when no image
- * exists at all. When the image is present but no ROIs were saved, returns just
- * the photo so the screen opens in the crop flow; otherwise returns the photo +
- * reconstructed reference/soil regions so it opens straight in review.
- */
-export const restoreImageSession = async (
+const samplesOf = (data: DepthDependentSoilData) => ({
+  reference: sampleOf(data.colorReferenceSample),
+  soil: sampleOf(data.colorSoilSample),
+});
+
+// Build the full (photo-present) session from a resolved local JPEG: companion
+// DNG (local only — never auto-downloaded), dimensions, samples, and the
+// reference/soil thumbnails from a SINGLE source render.
+const buildFullSession = async (
   siteId: string,
   depth: ColorImageDepth,
   data: DepthDependentSoilData,
-): Promise<RestoredImageSession | null> => {
-  const jpegUri = await loadColorImage(siteId, depth, 'jpeg');
-  if (!jpegUri) {
-    return null;
-  }
-  // Pull the companion DNG only when it was uploaded (avoids a pointless
-  // round-trip when the capture was JPEG-only).
+  jpegUri: string,
+): Promise<RestoredImageSession> => {
   const dngUri =
-    colorImageCache.getLocalImage(siteId, depth, 'raw') ??
-    (data.colorImageRawUploaded != null
-      ? await loadColorImage(siteId, depth, 'raw')
-      : null) ??
-    undefined;
+    colorImageCache.getLocalImage(siteId, depth, 'raw') ?? undefined;
   const {width, height} = await imageSize(jpegUri);
   const photo: Photo = {uri: jpegUri, width, height};
-  const samples = {
-    reference: sampleOf(data.colorReferenceSample),
-    soil: sampleOf(data.colorSoilSample),
-  };
+  const samples = samplesOf(data);
 
   const refRoi = data.colorReferenceRoi;
   const soilRoi = data.colorSoilRoi;
   if (!refRoi || !soilRoi) {
     return {photo, dngUri, samples};
   }
-
-  // Rebuild both thumbnails from a SINGLE source render (one RAW decode for a
-  // DNG, not one per region).
   const [refB64, soilB64] = await regionCropsBase64(
     {uri: jpegUri, width, height, dngUri},
     [refRoi, soilRoi],
@@ -129,4 +126,66 @@ export const restoreImageSession = async (
       soil: buildCrop(soilRoi, soilB64, photo),
     },
   };
+};
+
+/**
+ * Open a saved image session from the LOCAL cache only (no network). Returns
+ * null when there's no local JPEG — the caller then falls back to the
+ * samples-only session (restoreImageMetaOnly) or the source picker.
+ */
+export const restoreImageSession = async (
+  siteId: string,
+  depth: ColorImageDepth,
+  data: DepthDependentSoilData,
+): Promise<RestoredImageSession | null> => {
+  const jpegUri = colorImageCache.getLocalImage(siteId, depth, 'jpeg');
+  if (!jpegUri) {
+    return null;
+  }
+  return buildFullSession(siteId, depth, data, jpegUri);
+};
+
+/**
+ * A samples-only session: no image, no decode, no network. Lets the review open
+ * on the stored result + reference-card picker so the user can re-pick the card
+ * (and save) with no image — the common offline / didn't-keep-the-image case.
+ * `loadable` is true when the image is on S3 but not local, so the review can
+ * offer a Load button. Returns null when there are no samples to show.
+ */
+export const restoreImageMetaOnly = (
+  siteId: string,
+  depth: ColorImageDepth,
+  data: DepthDependentSoilData,
+): RestoredImageSession | null => {
+  const samples = samplesOf(data);
+  if (!samples.reference || !samples.soil) {
+    return null;
+  }
+  const loadable =
+    data.colorImageJpegUploaded != null &&
+    !colorImageCache.getLocalImage(siteId, depth, 'jpeg');
+  return {
+    samples,
+    loadable,
+    initialState: {
+      reference: blankCrop(data.colorReferenceRoi ?? undefined),
+      soil: blankCrop(data.colorSoilRoi ?? undefined),
+    },
+  };
+};
+
+/**
+ * Download the image from S3 (explicit Load action) and return the full
+ * photo-present session. Returns null if the backend reports no image.
+ */
+export const downloadImageSession = async (
+  siteId: string,
+  depth: ColorImageDepth,
+  data: DepthDependentSoilData,
+): Promise<RestoredImageSession | null> => {
+  const jpegUri = await loadColorImage(siteId, depth, 'jpeg');
+  if (!jpegUri) {
+    return null;
+  }
+  return buildFullSession(siteId, depth, data, jpegUri);
 };
