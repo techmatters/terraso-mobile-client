@@ -43,8 +43,12 @@ LandPKS only offers Google, Microsoft and Apple sign-in, which block automated s
 
 This only works against a **local backend**: the backend only offers test users when it runs with `ENV=development` and `E2E_FACTORY_SECRET` set, and the flows must send the same secret. Staging and production don't offer them at all. Once per developer:
 
-1. Make a random secret with `openssl rand -hex 32`, and add it to both `~/secrets/terraso-backend/.env` and `~/secrets/terraso-mobile-client/.env` as `E2E_FACTORY_SECRET=<secret>`. Also add `E2E_ENABLED=true` to `~/secrets/terraso-mobile-client/.env`.
-2. Restart the backend and Metro: the backend reads the secret, and Metro reads `E2E_ENABLED`, only when they start.
+1. From `dev-client`, run:
+   ```sh
+   npm run e2e:setup
+   ```
+   It makes a random `E2E_FACTORY_SECRET` and adds it to both `~/secrets/terraso-backend/.env` and `~/secrets/terraso-mobile-client/.env` (or copies it from one to the other if only one has it), and sets `E2E_ENABLED=true` in the app's. It never prints the secret, and is safe to re-run.
+2. Restart what it tells you to: the backend reads the secret, and Metro reads `E2E_ENABLED`, only when they start.
 3. Check that `TERRASO_BACKEND` in `~/secrets/terraso-mobile-client/.env` points at your local backend at an address this computer can reach too (e.g. your LAN IP, not the Android emulator's `10.0.2.2`), since flows create users from this computer, not the device.
 
 The secret only guards your local backend, and only ever needs to match between your two secrets files, so each developer has their own. Still, treat it like a password: don't paste it in chat, issues or commits, and don't reuse a real password for it. `npm run e2e` keeps it and the test users' tokens out of the terminal, and blanks them from Maestro's debug logs after each run.

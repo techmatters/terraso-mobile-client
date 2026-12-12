@@ -1,0 +1,79 @@
+#!/bin/bash
+# One-time setup for the Maestro E2E flows (see e2e/README.md, "Set up sign-in"): makes sure the backend's and this app's secrets files share the same E2E_FACTORY_SECRET, which flows send to the local backend to create test users, and turns on E2E_ENABLED. Never prints the secret. Safe to re-run.
+#
+# Usage (from dev-client): npm run e2e:setup
+set -euo pipefail
+
+BACKEND_ENV="$HOME/secrets/terraso-backend/.env"
+MOBILE_ENV="$HOME/secrets/terraso-mobile-client/.env"
+NAME=E2E_FACTORY_SECRET
+
+for file in "$BACKEND_ENV" "$MOBILE_ENV"; do
+  if [[ ! -f "$file" ]]; then
+    echo "$file doesn't exist. Set up the backend and the app first (see each repo's README), then run this again." >&2
+    exit 1
+  fi
+done
+
+# The value of the last uncommented NAME=... line, or nothing.
+read_var() {
+  grep -E "^$2=" "$1" | tail -n 1 | cut -d= -f2- || true
+}
+
+# Replaces the NAME=... line, or appends one. perl reads the value from the environment, keeping it out of the process list.
+write_var() {
+  local file=$1 name=$2 value=$3
+  if grep -qE "^$name=" "$file"; then
+    VALUE="$value" perl -pi -e "s/^$name=.*/$name=\$ENV{VALUE}/" "$file"
+  else
+    # Without this, a file whose last line has no newline would get the new line glued onto it.
+    [[ -n "$(tail -c 1 "$file")" ]] && echo >>"$file"
+    printf '%s=%s\n' "$name" "$value" >>"$file"
+  fi
+}
+
+backend_secret=$(read_var "$BACKEND_ENV" "$NAME")
+mobile_secret=$(read_var "$MOBILE_ENV" "$NAME")
+restart_backend=false
+restart_metro=false
+
+if [[ -n "$backend_secret" && -n "$mobile_secret" ]]; then
+  if [[ "$backend_secret" != "$mobile_secret" ]]; then
+    echo "$NAME differs between $BACKEND_ENV and $MOBILE_ENV. Delete the $NAME line from both, then run this again to make a new one." >&2
+    exit 1
+  fi
+  echo "$NAME: already set, and the same in both files."
+elif [[ -n "$backend_secret" ]]; then
+  write_var "$MOBILE_ENV" "$NAME" "$backend_secret"
+  echo "$NAME: copied from the backend's secrets file into $MOBILE_ENV."
+elif [[ -n "$mobile_secret" ]]; then
+  write_var "$BACKEND_ENV" "$NAME" "$mobile_secret"
+  restart_backend=true
+  echo "$NAME: copied into the backend's secrets file, $BACKEND_ENV."
+else
+  secret=$(openssl rand -hex 32)
+  write_var "$BACKEND_ENV" "$NAME" "$secret"
+  write_var "$MOBILE_ENV" "$NAME" "$secret"
+  restart_backend=true
+  echo "$NAME: made a new one, and added it to both secrets files."
+fi
+
+if [[ "$(read_var "$MOBILE_ENV" E2E_ENABLED)" != "true" ]]; then
+  write_var "$MOBILE_ENV" E2E_ENABLED true
+  restart_metro=true
+  echo "E2E_ENABLED: set to true in $MOBILE_ENV."
+else
+  echo "E2E_ENABLED: already true."
+fi
+
+echo
+if $restart_backend; then
+  echo "Next: restart the backend (in terraso-backend, stop and rerun make run); it reads $NAME when it starts."
+fi
+if $restart_metro; then
+  echo "Next: restart Metro (npm run start); it reads E2E_ENABLED when it starts."
+fi
+if ! $restart_backend && ! $restart_metro; then
+  echo "Nothing to restart."
+fi
+echo "Flows also need TERRASO_BACKEND in $MOBILE_ENV to point at your local backend, at an address this computer can reach (e.g. your LAN IP)."
