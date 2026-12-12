@@ -67,7 +67,6 @@ export const IconButton = forwardRef<ViewInstance, IconButtonProps>(
       accessibilityLabel,
       testID,
       onPress,
-      testID,
     }: IconButtonProps,
     ref,
   ) => {

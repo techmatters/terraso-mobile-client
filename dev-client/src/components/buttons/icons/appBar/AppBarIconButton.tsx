@@ -25,7 +25,6 @@ export type AppBarIconButtonProps = {
   accessibilityLabel: string;
   testID?: string;
   onPress?: PressableProps['onPress'];
-  testID?: string;
 };
 
 export const AppBarIconButton = ({
