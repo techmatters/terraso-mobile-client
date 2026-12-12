@@ -1,0 +1,25 @@
+# Smoke test: from a fresh install, the app shows the welcome screen, then the login screen with its sign-in buttons. Doesn't sign in.
+appId: org.terraso.landpks
+---
+- runFlow: subflows/start-fresh.yaml
+- extendedWaitUntil:
+    visible:
+      id: welcome-screen
+    timeout: 90000
+- tapOn:
+    id: welcome-get-started
+- assertVisible:
+    id: login-screen
+# The buttons replace an offline notice once the app confirms it's online, which can take a moment.
+- extendedWaitUntil:
+    visible:
+      id: login-google
+    timeout: 15000
+- assertVisible:
+    id: login-microsoft
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: login-apple

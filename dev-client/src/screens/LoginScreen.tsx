@@ -66,6 +66,7 @@ const LoginButtons = ({onPress}: LoginButtonsProps) => {
   return (
     <Button.Group direction="column" space={5}>
       <Button
+        testID="login-google"
         style={styles.loginButton}
         _text={styles.loginButtonText}
         size="lg"
@@ -74,6 +75,7 @@ const LoginButtons = ({onPress}: LoginButtonsProps) => {
         {t('account.google_login')}
       </Button>
       <Button
+        testID="login-microsoft"
         style={styles.loginButton}
         _text={styles.loginButtonText}
         size="lg"
@@ -83,6 +85,7 @@ const LoginButtons = ({onPress}: LoginButtonsProps) => {
       </Button>
       {showAppleAuth ? (
         <AppleAuthenticationButton
+          testID="login-apple"
           buttonType={AppleAuthenticationButtonType.SIGN_IN}
           buttonStyle={AppleAuthenticationButtonStyle.WHITE}
           style={styles.appleloginButton}

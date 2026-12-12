@@ -30,6 +30,7 @@ export type FabProps = {
   disabled?: boolean;
   onPress?: PressableProps['onPress'];
   positioning?: Positioning;
+  testID?: string;
 };
 
 export const Fab = ({
@@ -38,6 +39,7 @@ export const Fab = ({
   disabled,
   onPress,
   positioning = 'BottomRight',
+  testID,
 }: FabProps) => {
   const {bottom} = useSafeAreaInsets();
   const surfacePositionStyle =
@@ -54,6 +56,7 @@ export const Fab = ({
       style={[styles.surface, surfacePositionStyle, {bottom: bottomPosition}]}
       elevation={2}>
       <ContainedButton
+        testID={testID}
         label={label}
         leftIcon={leftIcon}
         disabled={disabled}

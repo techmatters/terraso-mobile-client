@@ -1,0 +1,26 @@
+# Starts the app with no saved data, as if just installed. For a dev build, pass the Metro URL: -e DEV_BUNDLE_URL=http://localhost:8081
+appId: org.terraso.landpks
+---
+- clearState
+- runFlow:
+    when:
+      true: ${typeof DEV_BUNDLE_URL !== 'undefined' && !!DEV_BUNDLE_URL}
+    commands:
+      # The dev link launches the app and loads its JS from Metro. Sent right after a launchApp instead, the link was ignored on Android, probably because the dev launcher was still starting.
+      - openLink: exp+landpks://expo-development-client/?url=${DEV_BUNDLE_URL}
+      # After clearing state, the dev client shows a one-time developer-menu intro over the app; "Continue" then opens the menu itself, which we close.
+      - extendedWaitUntil:
+          visible: "This is the developer menu.*"
+          timeout: 60000
+          optional: true
+      - runFlow:
+          when:
+            visible: "This is the developer menu.*"
+          commands:
+            - tapOn: Continue
+            - tapOn: Close
+- runFlow:
+    when:
+      true: ${typeof DEV_BUNDLE_URL === 'undefined' || !DEV_BUNDLE_URL}
+    commands:
+      - launchApp

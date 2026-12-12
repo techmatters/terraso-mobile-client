@@ -35,6 +35,7 @@ export type ContainedButtonProps = {
   size?: ContainedButtonSize;
   stretchToFit?: boolean;
   onPress?: PressableProps['onPress'];
+  testID?: string;
 };
 
 export const ContainedButton = ({
@@ -45,9 +46,11 @@ export const ContainedButton = ({
   size = 'md',
   stretchToFit,
   onPress,
+  testID,
 }: ContainedButtonProps) => {
   return (
     <BaseButton
+      testID={testID}
       label={label}
       shape={size}
       stretchToFit={stretchToFit}
