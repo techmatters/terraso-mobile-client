@@ -37,29 +37,17 @@ Bump monthly, or along with the team's dependency updates. Maestro doesn't flag 
 
 ### Set up sign-in
 
-LandPKS only offers Google, Microsoft and Apple sign-in, which block automated sign-ins. So flows sign in as a test user through a test-only link, `org.terraso.landpks://e2e-login?rtoken=<refresh token>`. The app trades the token for fresh ones the same way it does when a real user's session renews. The app ignores the link except in dev builds run with `E2E_ENABLED=true`, so store builds can't act on it.
+LandPKS only offers Google, Microsoft and Apple sign-in, which block automated sign-ins. So flows sign in through a test-only link, `org.terraso.landpks://e2e-login?rtoken=<refresh token>`. The app trades the token for fresh ones the same way it does when a real user's session renews. The app ignores the link except in dev builds run with `E2E_ENABLED=true`, so store builds can't act on it.
 
-Once per developer:
+**Each flow signs in as a new user that only it uses.** Before starting the app, the flow asks the backend for a new, empty user (`POST /e2e/users`) and gets back a short-lived refresh token for the link. Flows can't change each other's data, so they pass in any order. The backend deletes these users after 24 hours. See terraso-backend's `docs/e2e_test_users.md`.
 
-Flows use two test users:
+This only works against a **local backend**: the backend only offers test users when it runs with `ENV=development` and `E2E_FACTORY_SECRET` set, and the flows must send the same secret. Staging and production don't offer them at all. Once per developer:
 
-- `testuser-mobile-e2e@terraso.org` has 10 seeded sites, enough for the sites list to scroll. Flows only read its data.
-- `testuser-mobile-e2e-new@terraso.org` starts with nothing. Flows that create data sign in as this user, and delete its data first. Both platforms share it, so **don't run iOS and Android flows at the same time.**
+1. Make a random secret with `openssl rand -hex 32`, and add it to both `~/secrets/terraso-backend/.env` and `~/secrets/terraso-mobile-client/.env` as `E2E_FACTORY_SECRET=<secret>`. Also add `E2E_ENABLED=true` to `~/secrets/terraso-mobile-client/.env`.
+2. Restart the backend and Metro: the backend reads the secret, and Metro reads `E2E_ENABLED`, only when they start.
+3. Check that `TERRASO_BACKEND` in `~/secrets/terraso-mobile-client/.env` points at your local backend at an address this computer can reach too (e.g. your LAN IP, not the Android emulator's `10.0.2.2`), since flows create users from this computer, not the device.
 
-1. Get a refresh token for each test user from the backend your dev build talks to (`TERRASO_BACKEND`). A token only works on the backend that made it, so switching backends means getting new ones.
-   - **Local backend:** from your terraso-backend checkout, run `make setup-mobile-e2e`. It creates the test users and seeded sites if they don't exist, mints new 1-year tokens, and prints the lines for step 2. It's safe to re-run, e.g. to restore deleted seeded sites.
-   - **Staging:** in staging's Django admin, select each user and run the action "Mint 1-year partner refresh token". Use these users rather than the web client's test user, so the two test suites don't change each other's data. Staging doesn't have the seeded sites yet.
-
-   Unchecking "Active" on a user in Django admin revokes all its tokens.
-2. Add these lines to `~/secrets/terraso-mobile-client/.env`, replacing any existing ones:
-   ```sh
-   E2E_ENABLED=true
-   E2E_REFRESH_TOKEN=<testuser-mobile-e2e's token>
-   E2E_NEW_USER_REFRESH_TOKEN=<testuser-mobile-e2e-new's token>
-   ```
-3. Restart Metro: it reads `E2E_ENABLED` when it starts.
-
-Treat the tokens like passwords: don't paste them in chat, issues or commits. `npm run e2e` keeps them out of the terminal and blanks them from Maestro's debug logs after each run.
+The secret only guards your local backend, and only ever needs to match between your two secrets files, so each developer has their own. Still, treat it like a password: don't paste it in chat, issues or commits, and don't reuse a real password for it. `npm run e2e` keeps it and the test users' tokens out of the terminal, and blanks them from Maestro's debug logs after each run.
 
 ## Run
 
@@ -97,5 +85,18 @@ Treat the tokens like passwords: don't paste them in chat, issues or commits. `n
 - **Select elements by `testID`** (`id: login-screen`). Maestro matches React Native's `testID` on both platforms. If an element has no `testID`, add one in the app rather than matching on visible text: text changes with the device language and copy edits.
 - **Wait for elements, not time.** Use `assertVisible` or `extendedWaitUntil` for things that load; avoid fixed delays.
 - **Start every flow with `runFlow: subflows/start-fresh.yaml`**, or a subflow that runs it (for a signed-in user, `runFlow: subflows/sign-in-as-test-user.yaml`, which ends on the Sites screen), so each flow passes on its own and in any order. Maestro doesn't reset the app between flows. Don't use `launchApp: {clearState: true}` instead: on a dev build it doesn't reconnect to Metro. Cleared state means the welcome screen shows first.
+- **Give the test user its starting data with a script in `starting-data/`**, rather than tapping through the app to create it. Pass the script's name to `subflows/sign-in-as-test-user.yaml` as `STARTING_DATA` (e.g. `ten-sites`: 10 sites, enough for the sites list to scroll); the comment at the top of that file shows how. See [Adding starting data](#adding-starting-data) to make a new one.
 - **Keep the device language set to English.** `subflows/start-fresh.yaml` dismisses the Expo developer menu by its English text ("Continue", "Close"). That menu is Expo's, so we can't add `testID`s to it.
 - **Don't use Maestro Cloud** (`maestro cloud`, `maestro login`): it uploads the app build to Maestro's servers.
+
+### Adding starting data
+
+Starting-data scripts run on this computer after the test user is created and before the app signs in, so the app downloads the data on its first sync. To add one, e.g. `one-project`:
+
+1. Add `starting-data/one-project.js`. Copy [ten-sites.js](starting-data/ten-sites.js) as a starting point. A script can use:
+   - `MAESTRO_E2E_BACKEND_URL`, the backend's address, and `output.testUser.accessToken`, to call the GraphQL API (`/graphql/`) as the test user. Create data through the same mutations the app uses, so it looks like data a user made.
+   - Maestro's `http.post` and `json`.
+
+   Throw an `Error` if the backend reports a failure, so the flow stops with that message instead of failing later on a missing screen element.
+2. In [subflows/sign-in-as-test-user.yaml](subflows/sign-in-as-test-user.yaml), copy the `ten-sites` block and change both mentions of the name. Maestro needs every script's path when it reads a flow, so it can't build the path from `STARTING_DATA`. A name with no block fails with "No starting data named …".
+3. Use it in a flow with `STARTING_DATA: one-project`, and run that flow.

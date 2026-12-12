@@ -1,6 +1,7 @@
-# Smoke test: from a fresh install, the app shows the welcome screen, then the login screen with its sign-in buttons, and the E2E test user can sign in and reach the Sites screen.
+# Smoke test: from a fresh install, the app shows the welcome screen, then the login screen with its sign-in buttons, and a test user can sign in and reach the Sites screen.
 appId: org.terraso.landpks
 ---
+- runScript: subflows/create-test-user.js
 - runFlow: subflows/open-login-screen.yaml
 # The buttons replace an offline notice once the app confirms it's online, which can take a moment.
 - extendedWaitUntil:

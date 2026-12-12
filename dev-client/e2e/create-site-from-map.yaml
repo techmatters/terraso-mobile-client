@@ -34,11 +34,9 @@ appId: org.terraso.landpks
     visible:
       id: create-site-name
     timeout: 15000
-# A unique name, so the check below can't match a site left by an earlier run.
-- evalScript: ${output.siteName = 'E2E map site ' + Date.now()}
 - tapOn:
     id: create-site-name
-- inputText: ${output.siteName}
+- inputText: E2E map site
 # Enter closes the keyboard, which can cover the Create button. Maestro's hideKeyboard is unreliable on iOS: there, the next taps landed on keyboard keys and edited the longitude.
 - pressKey: Enter
 - scrollUntilVisible:
@@ -52,4 +50,4 @@ appId: org.terraso.landpks
     timeout: 30000
 # Matches any element containing the name: iOS reports the popup's text merged with the map's own labels ("<name> Compass About this map ..."), and the popup's element has no text of its own.
 - assertVisible:
-    text: .*${output.siteName}.*
+    text: .*E2E map site.*

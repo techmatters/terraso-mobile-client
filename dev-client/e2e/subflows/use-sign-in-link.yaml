@@ -1,12 +1,12 @@
-# From the welcome or login screen, signs in as the E2E test user through the test-only sign-in link, ending on the Sites screen. Needs E2E_ENABLED and E2E_REFRESH_TOKEN; see e2e/README.md.
+# From the welcome or login screen, signs in as the user that create-test-user.js made, through the test-only sign-in link, ending on the Sites screen. Needs E2E_ENABLED; see e2e/README.md.
 appId: org.terraso.landpks
 ---
 - assertTrue:
-    condition: ${typeof MAESTRO_E2E_REFRESH_TOKEN !== 'undefined' && !!MAESTRO_E2E_REFRESH_TOKEN}
-    label: E2E_REFRESH_TOKEN is set (see e2e/README.md)
+    condition: ${typeof output.testUser !== 'undefined' && !!output.testUser.refreshToken}
+    label: A test user was created first (runScript create-test-user.js)
 # The label keeps the token out of the console output.
 - openLink:
-    link: org.terraso.landpks://e2e-login?rtoken=${MAESTRO_E2E_REFRESH_TOKEN}
+    link: org.terraso.landpks://e2e-login?rtoken=${output.testUser.refreshToken}
     label: Open the E2E sign-in link
 # After signing in, the Sites screen asks for location access, as it does for a new user; allow it as they would. Maestro can't see the app until the prompt is gone.
 - runFlow:
