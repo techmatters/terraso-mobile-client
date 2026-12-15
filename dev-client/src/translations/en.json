@@ -2,14 +2,12 @@
     "welcome": {
         "title": "Welcome to LandPKS Soil ID",
         "version_includes": {
-            "title": "New in version {{version}}:",
+            "title": "What's New in This Version?",
             "bullet_1": "Made switches more visible and consistent across operating systems",
             "bullet_2": "Fixed bug in creating a site from a temporary location popover",
-            "bullet_3": "Fixed bug where elevation sometimes could not be found"
-        },
-        "soil_id_changes": {
-            "title": "Changes to the Soil ID Algorithm",
-            "description": "We've updated how the Soil ID algorithm calculates the soil properties score from user observations of slope, texture, rock fragment volume, and color. Visit your sites or export your data to see updated Soil ID match scores."
+            "bullet_3": "Fixed bug where elevation sometimes could not be found",
+            "bullet_4": "Updated how the Soil ID algorithm calculates the soil properties score from user observations of slope, texture, rock fragment volume, and color.",
+            "bullet_5": "Uses production server"
         },
         "learn_more": "Learn more and stay updated:",
         "link_text": "LandPKS from Terraso",

@@ -2,10 +2,12 @@
     "welcome": {
         "title": "Bienvenido a LandPKS Soil ID",
         "version_includes": {
-            "title": "Novedades de la versión {{version}}:",
+            "title": "¿Qué hay de nuevo en esta versión?",
             "bullet_1": "Los interruptores ahora son más visibles y coherentes entre sistemas operativos",
             "bullet_2": "Se corrigió un error al crear un sitio desde la ventana emergente de una ubicación temporal",
-            "bullet_3": "Se corrigió un error por el que a veces no se podía obtener la elevación"
+            "bullet_3": "Se corrigió un error por el que a veces no se podía obtener la elevación",
+            "bullet_4": "Hemos actualizado la forma en que el algoritmo de Soil ID calcula la puntuación de las propiedades del suelo a partir de las observaciones de pendiente, textura, volumen de fragmentos de roca y color.",
+            "bullet_5": "Usa el servidor de producción"
         },
         "soil_id_changes": {
             "title": "Cambios en el algoritmo de Soil ID",
