@@ -802,10 +802,26 @@ const IosRawColorEngine = forwardRef<RawColorCameraHandle, RawColorCameraProps>(
 
                 const photo = await photoOutput.capturePhoto({}, {});
                 if (!photo.isRawPhoto) {
-                  // Got a processed photo — refuse to emit a JPEG-shaped
-                  // result from RAW data; retry the reconfigure.
-                  throw new Error(
-                    'expected a RAW photo but received a processed one',
+                  // The native layer degraded the DNG request to a processed
+                  // JPEG because this device exposes no RAW pixel formats (our
+                  // vision-camera patch; e.g. all iPads). Accept it as the JPEG
+                  // result and remember, so later captures skip the RAW
+                  // detach/reconfigure dance entirely. The shot succeeds — no
+                  // error dialog, no retry.
+                  console.warn(
+                    '[rawperf] iOS: no RAW formats on this device — using the processed JPEG',
+                  );
+                  setDeviceSupportsRaw(false);
+                  const jpegUri = fileUri(
+                    await photo.saveToTemporaryFileAsync(),
+                  );
+                  opts?.onCaptured?.();
+                  return makeCapture(
+                    undefined,
+                    jpegUri,
+                    photo.width,
+                    photo.height,
+                    attempt,
                   );
                 }
                 const rawUri = fileUri(await photo.saveToTemporaryFileAsync());

@@ -1,0 +1,41 @@
+diff --git a/node_modules/react-native-vision-camera/ios/Extensions/Converters/AV+CapturePhotoSettings.swift b/node_modules/react-native-vision-camera/ios/Extensions/Converters/AV+CapturePhotoSettings.swift
+index e9490e1..85d7770 100644
+--- a/node_modules/react-native-vision-camera/ios/Extensions/Converters/AV+CapturePhotoSettings.swift
++++ b/node_modules/react-native-vision-camera/ios/Extensions/Converters/AV+CapturePhotoSettings.swift
+@@ -80,10 +80,12 @@ extension CapturePhotoSettings {
+     case .dng:
+       // For RAW, we need to get the first available RAW format (often Bayer14)
+       guard let rawFormat = output.bestRawPixelFormat else {
+-        throw RuntimeError.error(
+-          withMessage: "This PhotoOutput does not support raw capture (\"dng\" format)! "
+-            + "Select a Format that contains `dng` in its `supportedPhotoContainerFormats` to capture raw photos."
+-        )
++        // terraso-mobile-client patch: this device exposes no RAW pixel
++        // formats (e.g. all iPads — Apple RAW/ProRAW is iPhone-only), so
++        // degrade to a processed JPEG instead of throwing. The JS capture
++        // engine detects the non-RAW result (photo.isRawPhoto == false) and
++        // treats it as a JPEG-only capture, so the shot still succeeds.
++        return try getBaseAVCapturePhotoSettings(for: output, in: .jpeg, quality: quality)
+       }
+       return AVCapturePhotoSettings(rawPixelFormatType: rawFormat)
+     case .native:
+diff --git a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPhotoOutput.swift b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPhotoOutput.swift
+index f5b5c36..4bc75a0 100644
+--- a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPhotoOutput.swift	
++++ b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPhotoOutput.swift	
+@@ -97,6 +97,15 @@ final class HybridCameraPhotoOutput: HybridCameraPhotoOutputSpec, NativeCameraOu
+         }
+       }
+     }
++
++    // terraso-mobile-client patch: deliberately DO NOT enable Apple ProRAW.
++    // We want a plain single-shot Bayer RAW (CFA mosaic) for colorimetry —
++    // ProRAW bakes in Apple's multi-frame computational fusion (Smart HDR /
++    // Deep Fusion), which introduces scene-dependent colour/tone variability
++    // that's bad for repeatable measurement. With ProRAW disabled,
++    // availableRawPhotoPixelFormatTypes lists the Bayer formats and
++    // bestRawPixelFormat returns one; our dng-decoder reads the CFA plane and
++    // demosaics it. (See AV+CapturePhotoSettings.bestRawPixelFormat.)
+   }
+ 
+   private func prepareDefaultPhotoSettings() throws {
