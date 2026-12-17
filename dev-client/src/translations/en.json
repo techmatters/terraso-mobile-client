@@ -1870,12 +1870,6 @@
             "label": "Reference color",
             "notRecommended": "Not Recommended"
         },
-        "soilImages": {
-            "empty": "No soil images queued.",
-            "clear": "Clear",
-            "upload": "Upload",
-            "cancel": "Cancel"
-        },
         "info": {
             "title": "Color analysis details",
             "reference": "Reference",
