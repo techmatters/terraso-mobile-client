@@ -70,6 +70,35 @@ export const fileNameFromUri = (uri: string): string | null =>
   uri.split('/').pop() || null;
 
 /**
+ * Reverse of colorImageFileName: parse a cache filename back to its image
+ * identity. Returns null for anything that doesn't match the scheme (siteId uses
+ * only hyphens + hex, never dots, so the four dot-separated fields split
+ * cleanly). Used by the dev cache listing to label each file.
+ */
+export const parseColorImageFileName = (
+  name: string,
+): {siteId: string; depth: ColorImageDepth; kind: ColorImageKind} | null => {
+  const parts = name.split('.');
+  if (parts.length !== 4) {
+    return null;
+  }
+  const [siteId, range, kindName, ext] = parts;
+  const dash = range.indexOf('-');
+  if (!siteId || dash < 0) {
+    return null;
+  }
+  const start = Number(range.slice(0, dash));
+  const end = Number(range.slice(dash + 1));
+  if (!Number.isFinite(start) || !Number.isFinite(end)) {
+    return null;
+  }
+  const kind = (['jpeg', 'raw'] as const).find(
+    k => KIND_NAME[k] === kindName && KIND_EXT[k] === ext,
+  );
+  return kind ? {siteId, depth: {start, end}, kind} : null;
+};
+
+/**
  * The cache filenames still referenced by pending upload-queue entries — these
  * are protected from eviction (the file may be the only copy until it uploads).
  */
@@ -88,8 +117,9 @@ export const pendingCacheNames = (
   return names;
 };
 
-/** One file in the cache directory, as the scan sees it. */
-export type CacheFileInfo = {name: string; mtime: number};
+/** One file in the cache directory, as the scan sees it. `size` (bytes) is
+ *  optional — eviction only needs name + mtime; the dev listing uses size. */
+export type CacheFileInfo = {name: string; mtime: number; size?: number};
 
 /**
  * Keep-last-N selector: the names to delete. Pending files are excluded
@@ -216,7 +246,10 @@ export const createColorImageCache = (fs: ColorImageCacheFs, keepN: number) => {
   /** Number of files currently in the cache directory. */
   const count = (): number => fs.list().length;
 
-  return {uriFor, getLocalImage, put, evict, clear, remove, count};
+  /** Raw directory scan (name + mtime + size) — dev diagnostics / listing. */
+  const list = (): CacheFileInfo[] => fs.list();
+
+  return {uriFor, getLocalImage, put, evict, clear, remove, count, list};
 };
 
 export type ColorImageCache = ReturnType<typeof createColorImageCache>;

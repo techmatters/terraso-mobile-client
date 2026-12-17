@@ -15,41 +15,109 @@
  * along with this program. If not, see https://www.gnu.org/licenses/.
  */
 
-import {useCallback, useState} from 'react';
+import {useCallback, useMemo, useState} from 'react';
 
 import {OutlinedButton} from 'terraso-mobile-client/components/buttons/OutlinedButton';
+import {Icon} from 'terraso-mobile-client/components/icons/Icon';
+import {MenuItem} from 'terraso-mobile-client/components/menus/MenuItem';
+import {MenuList} from 'terraso-mobile-client/components/menus/MenuList';
 import {
   Box,
   Row,
   Text,
 } from 'terraso-mobile-client/components/NativeBaseAdapters';
+import {pendingCacheNames} from 'terraso-mobile-client/model/rawColor/colorImageCache';
 import {
   clearColorImageCache,
-  colorImageCacheCount,
+  ColorImageCacheEntry,
+  listColorImageCache,
 } from 'terraso-mobile-client/model/rawColor/colorImageCache.default';
+import {useSoilImageQueue} from 'terraso-mobile-client/model/rawColor/soilImageQueue.default';
+import {
+  formatDepth,
+  formatFileSize,
+  kindLabel,
+  truncateSite,
+} from 'terraso-mobile-client/screens/UserSettingsScreen/components/soilImageDisplay';
+import {useSelector} from 'terraso-mobile-client/store';
 
 // Settings → Soil Images Cache section. DEV-only (gated at the parent in
 // UserSettingsScreen via RestrictByFlag FF_testing). The cache holds the
-// soil-colour image files kept locally for re-opening a depth's image without
-// a re-download. "Clear cache" removes only already-uploaded files — files
-// still pending in the upload queue are protected so the sole copy of an
-// un-uploaded capture is never lost. Strings are literal (dev-only, not
-// translated), matching the sibling dev sections.
+// soil-colour image files kept locally: every file still pending upload PLUS the
+// recently-used uploaded files retained by keep-last-N. This lists all of them
+// (site · depth · type/size) with an uploaded/pending indicator. "Clear cache"
+// removes only already-uploaded files — files still pending in the upload queue
+// are protected so the sole copy of an un-uploaded capture is never lost. Strings
+// are literal (dev-only, not translated).
+
+const CacheRow = ({
+  entry,
+  siteName,
+  uploaded,
+}: {
+  entry: ColorImageCacheEntry;
+  siteName: string;
+  uploaded: boolean;
+}) => (
+  <MenuItem
+    variant="default"
+    label={`${truncateSite(siteName)} · ${formatDepth(entry.depth)}`}
+    subLabel={`${kindLabel(entry.kind)} ${formatFileSize(entry.size)} · ${
+      uploaded ? 'uploaded' : 'pending'
+    }`}
+    icon={
+      <Icon
+        name={uploaded ? 'cloud-done' : 'cloud-upload'}
+        color={uploaded ? 'primary.main' : 'text.secondary'}
+      />
+    }
+  />
+);
+
 export const SoilImageCacheSection = () => {
-  const [count, setCount] = useState<number>(() => colorImageCacheCount());
+  // Pending (not-yet-uploaded) files are those the upload queue still owns;
+  // subscribing re-renders the list when a capture is queued or an upload lands.
+  const queue = useSoilImageQueue();
+  const sites = useSelector(state => state.site.sites);
+  // Force a re-render (re-scan) after "Clear" — the cache is index-free, so a
+  // local file deletion has nothing else to react to.
+  const [, forceRescan] = useState(0);
+
+  // Fresh directory scan each render. The component re-renders on queue changes
+  // (capture/upload) and after Clear, so the listing stays current; the scan is
+  // cheap for the handful of files this dev-only cache holds.
+  const entries = listColorImageCache();
+  const pending = useMemo(() => pendingCacheNames(queue), [queue]);
 
   const onClear = useCallback(() => {
     clearColorImageCache()
       .catch(() => 0)
-      .finally(() => setCount(colorImageCacheCount()));
+      .finally(() => forceRescan(n => n + 1));
   }, []);
 
+  if (entries.length === 0) {
+    return (
+      <Box pt="sm" pl="md" pr="md">
+        <Text color="text.secondary" italic>
+          No cached soil images.
+        </Text>
+      </Box>
+    );
+  }
+
   return (
-    <Box pl="md" pr="md" pt="sm">
-      <Text color="text.secondary" pb="sm">
-        {count === 1 ? '1 cached file' : `${count} cached files`}
-      </Text>
-      <Row>
+    <Box>
+      <MenuList>
+        {entries.map(e => (
+          <CacheRow
+            key={e.name}
+            entry={e}
+            siteName={sites[e.siteId]?.name ?? e.siteId}
+            uploaded={!pending.has(e.name)}
+          />
+        ))}
+      </MenuList>
+      <Row pl="md" pr="md" pt="sm">
         <OutlinedButton label="Clear cache (uploaded only)" onPress={onClear} />
       </Row>
     </Box>

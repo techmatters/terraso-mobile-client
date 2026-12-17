@@ -29,11 +29,11 @@ import {
   Row,
   Text,
 } from 'terraso-mobile-client/components/NativeBaseAdapters';
-import {evictColorImageCache} from 'terraso-mobile-client/model/rawColor/colorImageCache.default';
 import {
-  SoilImageDepth,
-  SoilImageQueueEntry,
-} from 'terraso-mobile-client/model/rawColor/soilImageQueue';
+  evictColorImageCache,
+  fileSizeBytes,
+} from 'terraso-mobile-client/model/rawColor/colorImageCache.default';
+import {SoilImageQueueEntry} from 'terraso-mobile-client/model/rawColor/soilImageQueue';
 import {
   soilImageQueue,
   useSoilImageQueue,
@@ -44,6 +44,12 @@ import {
   useIsUploaderRunning,
 } from 'terraso-mobile-client/model/rawColor/soilImageUploader';
 import {updateDepthDependentSoilData} from 'terraso-mobile-client/model/soilData/soilDataSlice';
+import {
+  formatDepth,
+  formatFileSize,
+  kindLabel,
+  truncateSite,
+} from 'terraso-mobile-client/screens/UserSettingsScreen/components/soilImageDisplay';
 import {useDispatch} from 'terraso-mobile-client/store';
 
 // Settings → Soil Images section. DEV-only (gated at the parent in
@@ -55,14 +61,6 @@ import {useDispatch} from 'terraso-mobile-client/store';
 // Upload is intentionally stubbed off until the client-shared schema
 // re-generates with requestSoilImageUploadUrl — flagging the state in the
 // button copy so the dev tester knows why it's inert.
-
-const TRUNCATE_CHARS = 28;
-
-const truncateSite = (name: string): string =>
-  name.length > TRUNCATE_CHARS ? `${name.slice(0, TRUNCATE_CHARS - 1)}…` : name;
-
-const formatDepth = (depth: SoilImageDepth): string =>
-  `${depth.start}–${depth.end} cm`;
 
 const statusIcon = (entry: SoilImageQueueEntry) => {
   switch (entry.status) {
@@ -86,10 +84,14 @@ const truncateReason = (reason: string): string =>
 
 const QueueRow = ({entry}: {entry: SoilImageQueueEntry}) => {
   const label = `${truncateSite(entry.siteName)} · ${formatDepth(entry.depth)}`;
+  // type/size per file, e.g. "DNG 22MB · JPEG 230K".
+  const files = entry.files
+    .map(f => `${kindLabel(f.kind)} ${formatFileSize(fileSizeBytes(f.uri))}`)
+    .join(' · ');
   const subLabel =
     entry.status === 'failed' && entry.failureReason
-      ? `Failed: ${truncateReason(entry.failureReason)}`
-      : undefined;
+      ? `${files} — Failed: ${truncateReason(entry.failureReason)}`
+      : files;
   return (
     <MenuItem
       variant="default"

@@ -26,6 +26,7 @@ import {
   ColorImageDepth,
   ColorImageKind,
   createColorImageCache,
+  parseColorImageFileName,
   pendingCacheNames,
 } from 'terraso-mobile-client/model/rawColor/colorImageCache';
 import {soilImageQueue} from 'terraso-mobile-client/model/rawColor/soilImageQueue.default';
@@ -54,7 +55,11 @@ const fs: ColorImageCacheFs = {
       ? cacheDir
           .list()
           .filter((e): e is File => e instanceof File)
-          .map(f => ({name: f.name, mtime: f.modificationTime ?? 0}))
+          .map(f => ({
+            name: f.name,
+            mtime: f.modificationTime ?? 0,
+            size: f.size ?? 0,
+          }))
       : [],
   copy: async (fromUri, toUri) => {
     await new File(fromUri).copy(new File(toUri));
@@ -107,6 +112,53 @@ export const clearColorImageCache = async (): Promise<number> => {
 
 /** Number of files currently in the local image cache (dev diagnostics). */
 export const colorImageCacheCount = (): number => colorImageCache.count();
+
+/** One cached file, parsed to its image identity + size — for the dev listing. */
+export type ColorImageCacheEntry = {
+  /** Deterministic cache filename (also the eviction/pending key). */
+  name: string;
+  siteId: string;
+  depth: ColorImageDepth;
+  kind: ColorImageKind;
+  /** Bytes on disk. */
+  size: number;
+  /** Modification time (epoch ms) — newest first in the listing. */
+  mtime: number;
+};
+
+/**
+ * Full listing of the local image cache (dev diagnostics): every file on disk,
+ * parsed to {site, depth, kind, size}, newest first. Files whose names don't
+ * match the deterministic scheme are skipped.
+ */
+export const listColorImageCache = (): ColorImageCacheEntry[] =>
+  colorImageCache
+    .list()
+    .map(f => {
+      const parsed = parseColorImageFileName(f.name);
+      return parsed
+        ? {
+            name: f.name,
+            siteId: parsed.siteId,
+            depth: parsed.depth,
+            kind: parsed.kind,
+            size: f.size ?? 0,
+            mtime: f.mtime,
+          }
+        : null;
+    })
+    .filter((e): e is ColorImageCacheEntry => e !== null)
+    .sort((a, b) => b.mtime - a.mtime);
+
+/** Size in bytes of a file URI (0 if missing/unreadable) — dev diagnostics. */
+export const fileSizeBytes = (uri: string): number => {
+  try {
+    const file = new File(uri);
+    return file.exists ? (file.size ?? 0) : 0;
+  } catch {
+    return 0;
+  }
+};
 
 /**
  * Delete a depth's local image entirely — any pending upload-queue entry (which
