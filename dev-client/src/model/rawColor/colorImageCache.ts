@@ -243,13 +243,40 @@ export const createColorImageCache = (fs: ColorImageCacheFs, keepN: number) => {
     }
   };
 
+  /** Delete a single kind's file for one image identity (used to move a file
+   *  between the protected/evictable tiers). Best-effort. */
+  const removeOne = async (
+    siteId: string,
+    depth: ColorImageDepth,
+    kind: ColorImageKind,
+  ): Promise<void> => {
+    const uri = uriFor(siteId, depth, kind);
+    if (fs.exists(uri)) {
+      try {
+        await fs.remove(uri);
+      } catch {
+        // Best-effort.
+      }
+    }
+  };
+
   /** Number of files currently in the cache directory. */
   const count = (): number => fs.list().length;
 
   /** Raw directory scan (name + mtime + size) — dev diagnostics / listing. */
   const list = (): CacheFileInfo[] => fs.list();
 
-  return {uriFor, getLocalImage, put, evict, clear, remove, count, list};
+  return {
+    uriFor,
+    getLocalImage,
+    put,
+    evict,
+    clear,
+    remove,
+    removeOne,
+    count,
+    list,
+  };
 };
 
 export type ColorImageCache = ReturnType<typeof createColorImageCache>;
