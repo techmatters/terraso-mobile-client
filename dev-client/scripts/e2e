@@ -3,7 +3,7 @@
 #
 # Usage (from dev-client; arguments go to `maestro test`, and must include the flows to run):
 #   npm run e2e                                    # all flows in e2e/
-#   npm run e2e -- e2e/sign-in.yaml                # one flow (includes status of each step of the flow)
+#   npm run e2e -- e2e/welcome-and-login.yaml      # one flow (includes status of each step of the flow)
 #   npm run e2e -- --platform ios e2e/             # all flows on iOS simulator (or android)
 #   npm run e2e -- --device emulator-5554 e2e/     # pick a device when several are running
 set -euo pipefail
@@ -14,7 +14,7 @@ MAESTRO="$HOME/.maestro/bin/maestro"
 # Installs Maestro, or switches to the pinned version after someone bumps it; silent when already up to date.
 bash "$(dirname "$0")/install-maestro" --quiet
 
-# While Studio is open it holds the device, and CLI runs fail with DeviceServerDiedException. The [M] stops the pattern matching another run's pgrep, whose command line contains the pattern text, when two runs start together.
+# While Studio is open it holds the device, and CLI runs fail with DeviceServerDiedException. The [M] stops the pattern matching commands that merely contain its text, like a grep for it.
 if pgrep -f "[M]aestro Studio" >/dev/null; then
   echo "Maestro Studio is running. Quit it (Cmd+Q), wait about 30 seconds, then try again." >&2
   exit 1

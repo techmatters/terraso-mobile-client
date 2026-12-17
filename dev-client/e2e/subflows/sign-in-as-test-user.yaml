@@ -1,4 +1,4 @@
-# Starts fresh and signs in as a new test user that only this flow uses, ending on the Sites screen. Start flows that need a signed-in user with this. Opens the sign-in link on the welcome screen, which skips the welcome and login screens to save time; sign-in.yaml covers those screens.
+# Starts fresh and signs in as a new test user that only this flow uses, ending on the Sites screen. Start flows that need a signed-in user with this. Opens the sign-in link on the welcome screen, which skips the welcome and login screens to save time; welcome-and-login.yaml takes a real user's route through those screens instead.
 # The user starts with no data. To start with some, pass the name of a script in e2e/starting-data, e.g.:
 #   - runFlow:
 #       file: subflows/sign-in-as-test-user.yaml

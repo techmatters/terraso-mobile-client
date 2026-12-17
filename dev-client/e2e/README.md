@@ -62,7 +62,7 @@ The secret only guards your local backend, and only ever needs to match between 
 3. From `dev-client`:
    ```sh
    npm run e2e                                  # all flows
-   npm run e2e -- e2e/sign-in.yaml              # one flow
+   npm run e2e -- e2e/welcome-and-login.yaml    # one flow
    npm run e2e -- --platform ios e2e/           # only on the iOS simulator (or android)
    npm run e2e -- --device <id> e2e/            # a specific simulator/emulator
    ```
@@ -74,7 +74,7 @@ The secret only guards your local backend, and only ever needs to match between 
 **Reading the result:**
 
 - Running one flow shows each step: ✅ passed, ❌ failed, 🔲 not run. If every step stays 🔲, the run never started; the reason is in `maestro.log` in the debug folder Maestro prints at the end.
-- Running several flows (e.g. plain `npm run e2e`) shows only one line per flow, like `[Failed] sign-in (28s) (Assertion is false: ...)`. To see the steps of a failed flow, re-run it alone: `npm run e2e -- e2e/sign-in.yaml`.
+- Running several flows (e.g. plain `npm run e2e`) shows only one line per flow, like `[Failed] welcome-and-login (28s) (Assertion is false: ...)`. To see the steps of a failed flow, re-run it alone: `npm run e2e -- e2e/welcome-and-login.yaml`.
 
 `maestro studio` opens an interactive browser UI for inspecting elements and trying commands, which helps when writing a flow.
 
@@ -88,7 +88,7 @@ The secret only guards your local backend, and only ever needs to match between 
 
 - **Select elements by `testID`** (`id: login-screen`). Maestro matches React Native's `testID` on both platforms. If an element has no `testID`, add one in the app rather than matching on visible text: text changes with the device language and copy edits.
 - **Wait for elements, not time.** Use `assertVisible` or `extendedWaitUntil` for things that load; avoid fixed delays.
-- **Start every flow with `runFlow: subflows/start-fresh.yaml`**, or a subflow that runs it (for a signed-in user, `runFlow: subflows/sign-in-as-test-user.yaml`, which ends on the Sites screen), so each flow passes on its own and in any order. Maestro doesn't reset the app between flows. Don't use `launchApp: {clearState: true}` instead: on a dev build it doesn't reconnect to Metro. Cleared state means the welcome screen shows first.
+- **Start every flow with `runFlow: subflows/start-fresh.yaml`**, or a subflow that runs it (for a signed-in user, `runFlow: subflows/sign-in-as-test-user.yaml`, which skips the welcome and login screens and ends on the Sites screen; `welcome-and-login.yaml` covers those screens), so each flow passes on its own and in any order. Maestro doesn't reset the app between flows. Don't use `launchApp: {clearState: true}` instead: on a dev build it doesn't reconnect to Metro. Cleared state means the welcome screen shows first.
 - **Give the test user its starting data with a script in `starting-data/`**, rather than tapping through the app to create it. Pass the script's name to `subflows/sign-in-as-test-user.yaml` as `STARTING_DATA` (e.g. `ten-sites`: 10 sites, enough for the sites list to scroll); the comment at the top of that file shows how. See [Adding starting data](#adding-starting-data) to make a new one.
 - **Keep the device language set to English.** `subflows/start-fresh.yaml` dismisses the Expo developer menu by its English text ("Continue", "Close"). That menu is Expo's, so we can't add `testID`s to it.
 - **Don't use Maestro Cloud** (`maestro cloud`, `maestro login`): it uploads the app build to Maestro's servers.
