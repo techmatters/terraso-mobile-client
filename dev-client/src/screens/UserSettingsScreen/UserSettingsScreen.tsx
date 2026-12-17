@@ -100,7 +100,6 @@ export function UserSettingsScreen() {
               </MenuList>
               <DevSectionHeading label="Soil Images Queue" />
               <SoilImagesSection />
-              <DevSectionHeading label="Soil Images Cache" />
               <SoilImageCacheSection />
             </RestrictByFlag>
           )}

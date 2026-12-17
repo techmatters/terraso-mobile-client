@@ -23,6 +23,7 @@ import {MenuItem} from 'terraso-mobile-client/components/menus/MenuItem';
 import {MenuList} from 'terraso-mobile-client/components/menus/MenuList';
 import {
   Box,
+  Heading,
   Row,
   Text,
 } from 'terraso-mobile-client/components/NativeBaseAdapters';
@@ -95,18 +96,33 @@ export const SoilImageCacheSection = () => {
       .finally(() => forceRescan(n => n + 1));
   }, []);
 
+  // Own the section heading so it can carry the live total size, e.g.
+  // "Soil Images Cache (42MB)" (the parent renders the other dev headings).
+  const totalBytes = entries.reduce((sum, e) => sum + e.size, 0);
+  const heading = (
+    <Box pt="md" pl="xs">
+      <Heading variant="h6">
+        {`Soil Images Cache (${formatFileSize(totalBytes)})`}
+      </Heading>
+    </Box>
+  );
+
   if (entries.length === 0) {
     return (
-      <Box pt="sm" pl="md" pr="md">
-        <Text color="text.secondary" italic>
-          No cached soil images.
-        </Text>
+      <Box>
+        {heading}
+        <Box pt="sm" pl="md" pr="md">
+          <Text color="text.secondary" italic>
+            No cached soil images.
+          </Text>
+        </Box>
       </Box>
     );
   }
 
   return (
     <Box>
+      {heading}
       <MenuList>
         {entries.map(e => (
           <CacheRow
