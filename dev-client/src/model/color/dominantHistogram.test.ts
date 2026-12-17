@@ -15,10 +15,12 @@
  * along with this program. If not, see https://www.gnu.org/licenses/.
  */
 
+import {srgb255ToLinear} from 'terraso-mobile-client/model/color/colorDetection';
 import {
   defaultKept,
   histogramFromImage,
   keptAverageLinear,
+  keptFromExcludedMeans,
   linearLuminance,
   maskRgba,
   type ColorBucket,
@@ -32,6 +34,32 @@ const bucket = (
   mean: {r: mean[0], g: mean[1], b: mean[2]},
   count,
 });
+
+// Build a bucket from an sRGB-255 colour (converted to the linear mean the real
+// buckets carry) — readable fixtures for the family-selection tests.
+const srgbBucket = (
+  srgb: [number, number, number],
+  count: number,
+): ColorBucket =>
+  bucket(
+    [
+      srgb255ToLinear(srgb[0]),
+      srgb255ToLinear(srgb[1]),
+      srgb255ToLinear(srgb[2]),
+    ],
+    count,
+  );
+
+// Representative palette colours (sRGB-255): neutral card/greys vs chromatic
+// soil browns (Munsell H≈18-20, C≈3-4; greys C≈0).
+const WHITE: [number, number, number] = [245, 245, 245];
+const LIGHT_GRAY: [number, number, number] = [210, 210, 210];
+const GRAY: [number, number, number] = [170, 170, 170];
+const LIGHT_TAN: [number, number, number] = [190, 160, 120];
+const TAN: [number, number, number] = [165, 130, 90];
+const BROWN: [number, number, number] = [140, 105, 70];
+const DARK_BROWN: [number, number, number] = [110, 80, 50];
+const DARKER_BROWN: [number, number, number] = [85, 60, 38];
 
 // Build a solid-colour-region RGBA image: `regions` is [r,g,b,pixelCount] and
 // pixels are laid out row-major as one long strip (width = total, height = 1).
@@ -93,6 +121,74 @@ describe('defaultKept', () => {
       bucket([0.5, 0.5, 0.5], 5),
       bucket([0.4, 0.4, 0.4], 2),
     ]);
+    expect(kept).toEqual(new Set([0, 1]));
+  });
+
+  test('soil ROI: keeps the dominant brown family, drops grey/white spill', () => {
+    // Browns 64% (indices 0-4), neutrals 36% (5-7) — the card/background spill.
+    const kept = defaultKept([
+      srgbBucket(BROWN, 19),
+      srgbBucket(LIGHT_TAN, 17),
+      srgbBucket(DARKER_BROWN, 12),
+      srgbBucket(DARK_BROWN, 9),
+      srgbBucket(TAN, 7),
+      srgbBucket(LIGHT_GRAY, 20),
+      srgbBucket(GRAY, 15),
+      srgbBucket(WHITE, 1),
+    ]);
+    expect(kept).toEqual(new Set([0, 1, 2, 3, 4]));
+  });
+
+  test('reference ROI: keeps the neutral family, drops soil bleed', () => {
+    // Neutrals 85% (indices 0-2), chromatic soil bleed 15% (3-4).
+    const kept = defaultKept([
+      srgbBucket(LIGHT_GRAY, 40),
+      srgbBucket(GRAY, 35),
+      srgbBucket(WHITE, 10),
+      srgbBucket(BROWN, 10),
+      srgbBucket(TAN, 5),
+    ]);
+    expect(kept).toEqual(new Set([0, 1, 2]));
+  });
+
+  test('ambiguous palette (no clear majority): keeps everything', () => {
+    // Neutral 55%, brown 45% — below the 60% gate, so nothing is auto-excluded.
+    const kept = defaultKept([
+      srgbBucket(LIGHT_GRAY, 30),
+      srgbBucket(GRAY, 25),
+      srgbBucket(BROWN, 25),
+      srgbBucket(TAN, 20),
+    ]);
+    expect(kept).toEqual(new Set([0, 1, 2, 3]));
+  });
+});
+
+describe('keptFromExcludedMeans', () => {
+  test('drops the buckets matching the excluded means (one-to-one)', () => {
+    const buckets = [
+      bucket([0.8, 0.1, 0.1], 5),
+      bucket([0.1, 0.1, 0.8], 3),
+      bucket([0.1, 0.8, 0.1], 2),
+    ];
+    const kept = keptFromExcludedMeans(buckets, [{r: 0.1, g: 0.1, b: 0.8}]);
+    expect(kept).toEqual(new Set([0, 2]));
+  });
+
+  test('near-identical buckets: two means drop TWO buckets, not one (no collapse)', () => {
+    // The grey-card failure mode: all buckets nearly equal. One-to-one matching
+    // must claim a distinct bucket per mean rather than collapsing both onto the
+    // nearest one.
+    const buckets = [bucket([0.5, 0.5, 0.5], 5), bucket([0.51, 0.51, 0.51], 4)];
+    const kept = keptFromExcludedMeans(buckets, [
+      {r: 0.5, g: 0.5, b: 0.5},
+      {r: 0.505, g: 0.505, b: 0.505},
+    ]);
+    expect(kept).toEqual(new Set());
+  });
+
+  test('a stale mean that matches nothing within threshold is ignored', () => {
+    const buckets = [bucket([0.8, 0.1, 0.1], 5), bucket([0.1, 0.1, 0.8], 3)];
+    const kept = keptFromExcludedMeans(buckets, [{r: 0.4, g: 0.9, b: 0.2}]);
     expect(kept).toEqual(new Set([0, 1]));
   });
 });

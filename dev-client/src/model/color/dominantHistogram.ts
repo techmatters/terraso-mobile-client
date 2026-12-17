@@ -15,6 +15,7 @@
  * along with this program. If not, see https://www.gnu.org/licenses/.
  */
 
+import {rgb255ToMhvc} from 'munsell';
 import quantize from 'quantize';
 
 import {
@@ -327,25 +328,111 @@ export const keptAverageLinear = (
 // luminance is this fraction (or less) of the next-darkest bucket's. Tunable.
 const SHADOW_LUMINANCE_RATIO = 0.5;
 
-/**
- * Default checked set: every bucket except the darkest, when that darkest is
- * much darker than the rest (likely cast shadow). With fewer than two buckets,
- * or no clear outlier, everything is kept.
- */
-export const defaultKept = (buckets: ColorBucket[]): Set<number> => {
-  const kept = new Set(buckets.map((_, i) => i));
-  if (buckets.length < 2) {
+// --- Dominant-family auto-selection -----------------------------------------
+// The default checked set is the single dominant colour FAMILY: group the
+// buckets by Munsell hue/chroma, keep the family holding the most pixels, drop
+// the rest. Region-agnostic by design — for a soil ROI the chromatic (brown)
+// family wins and the grey/white card spill is dropped; for the reference-card
+// ROI the neutral family wins and any soil bleed is dropped. Munsell VALUE
+// (lightness) is deliberately ignored when grouping, so a soil that ranges from
+// light tan to dark brown stays one family ("some variance ok").
+
+// Munsell chroma below this → the bucket is neutral (grey/white/black): the
+// reference card, background, blown highlights, or deep shadow. Real soil tones
+// sit comfortably above it; true neutrals are ~0.
+const NEUTRAL_CHROMA = 1.5;
+
+// Circular Munsell-hue window (0–100 wheel) around the dominant chromatic hue.
+// Buckets within this of the seed hue count as the same family. ~12 ≈ a bit over
+// one of the ten Munsell families, so YR browns bleeding into Y stay together
+// while a clearly different hue splits off.
+const HUE_WINDOW = 12;
+
+// Conservative gate: only auto-exclude when the winning family holds at least
+// this fraction of the pixels. Below it the palette is ambiguous (mottled or
+// near-neutral soil) so we keep everything and let the user decide.
+const DOMINANT_MAJORITY = 0.6;
+
+// Shortest distance between two hues on the circular 0–100 Munsell wheel.
+const hueDistance = (a: number, b: number): number => {
+  const d = Math.abs(a - b) % 100;
+  return Math.min(d, 100 - d);
+};
+
+// Drop the darkest bucket IN `kept` when it is much darker than the next-darkest
+// kept bucket (likely cast shadow). Operates only within the given set so it
+// composes after the family filter.
+const dropShadow = (buckets: ColorBucket[], kept: Set<number>): Set<number> => {
+  if (kept.size < 2) {
     return kept;
   }
-  const byLum = buckets
-    .map((bucket, i) => ({i, lum: linearLuminance(bucket.mean)}))
+  const byLum = [...kept]
+    .map(i => ({i, lum: linearLuminance(buckets[i].mean)}))
     .sort((a, b) => a.lum - b.lum);
-  const darkest = byLum[0];
-  const nextDarkest = byLum[1];
-  if (darkest.lum <= nextDarkest.lum * SHADOW_LUMINANCE_RATIO) {
-    kept.delete(darkest.i);
+  if (byLum[0].lum <= byLum[1].lum * SHADOW_LUMINANCE_RATIO) {
+    const next = new Set(kept);
+    next.delete(byLum[0].i);
+    return next;
   }
   return kept;
+};
+
+/**
+ * Default checked set: the dominant colour family (see the block comment above),
+ * with the darkest-is-shadow drop applied within it. Falls back to keeping every
+ * bucket (then the shadow drop) when there are <2 buckets or no family is a
+ * clear majority.
+ */
+export const defaultKept = (buckets: ColorBucket[]): Set<number> => {
+  const all = new Set(buckets.map((_, i) => i));
+  if (buckets.length < 2) {
+    return all;
+  }
+
+  // Munsell chroma + hue per bucket, from its display-mean sRGB.
+  const chroma: number[] = [];
+  const hue: number[] = [];
+  buckets.forEach(b => {
+    const [r, g, bl] = bucketDisplayRgb(b);
+    const [h, , c] = rgb255ToMhvc(r, g, bl);
+    hue.push(h);
+    chroma.push(c);
+  });
+
+  const total = buckets.reduce((n, b) => n + b.count, 0);
+  const indices = buckets.map((_, i) => i);
+  const weightOf = (idx: number[]) =>
+    idx.reduce((n, i) => n + buckets[i].count, 0);
+
+  // Neutral family = low-chroma buckets (card / grey / white / black).
+  const neutral = indices.filter(i => chroma[i] < NEUTRAL_CHROMA);
+  const chromatic = indices.filter(i => chroma[i] >= NEUTRAL_CHROMA);
+
+  // Dominant chromatic family: seed on the heaviest chromatic bucket, grow by a
+  // circular hue window around it.
+  let chromaticFamily: number[] = [];
+  if (chromatic.length > 0) {
+    const seed = chromatic.reduce((best, i) =>
+      buckets[i].count > buckets[best].count ? i : best,
+    );
+    chromaticFamily = chromatic.filter(
+      i => hueDistance(hue[i], hue[seed]) <= HUE_WINDOW,
+    );
+  }
+
+  // Winner = heavier of {neutral family, dominant chromatic family}.
+  const winner =
+    weightOf(chromaticFamily) >= weightOf(neutral) ? chromaticFamily : neutral;
+
+  // Confidence gate: keep everything when nothing is excluded or the winner
+  // isn't a clear majority.
+  if (
+    winner.length === buckets.length ||
+    weightOf(winner) < total * DOMINANT_MAJORITY
+  ) {
+    return dropShadow(buckets, all);
+  }
+  return dropShadow(buckets, new Set(winner));
 };
 
 // The DEFAULT measured colour of a region: the shadow-aware kept-average of its
@@ -355,3 +442,49 @@ export const defaultKept = (buckets: ColorBucket[]): Set<number> => {
 // initial result match.
 export const keptAverageFromBuckets = (buckets: ColorBucket[]): LinearRgb =>
   keptAverageLinear(buckets, defaultKept(buckets));
+
+// Max squared linear distance for a saved excluded mean to still count as a match
+// for a recomputed bucket. When the editor reopens it recomputes the SAME
+// histogram, so matches are exact (~0); the threshold only rejects a stale mean
+// from a prior session whose palette has shifted.
+const EXCLUDED_MATCH_MAX_DIST = 0.02;
+
+/**
+ * Reconstruct the kept set from saved excluded-bucket MEANS: for each mean, drop
+ * its nearest still-unclaimed bucket within EXCLUDED_MATCH_MAX_DIST. The matching
+ * is ONE-TO-ONE (each bucket claimable once) so several near-identical means
+ * can't all collapse onto — and wrongly drop — a single dominant bucket (the
+ * failure mode that whited out the grey-card thumbnail). Use this only when the
+ * buckets were recomputed from the SAME source the means came from — i.e. the
+ * dominant-colour editor re-seeding its selection on reopen; the pipeline-grid
+ * thumbnail recomputes at a different resolution, so it stays on defaultKept.
+ */
+export const keptFromExcludedMeans = (
+  buckets: ColorBucket[],
+  excludedMeans: readonly LinearRgb[],
+): Set<number> => {
+  const kept = new Set(buckets.map((_, i) => i));
+  const claimed = new Set<number>();
+  for (const mean of excludedMeans) {
+    let best = -1;
+    let bestDist = Infinity;
+    buckets.forEach((b, i) => {
+      if (claimed.has(i)) {
+        return;
+      }
+      const dr = b.mean.r - mean.r;
+      const dg = b.mean.g - mean.g;
+      const db = b.mean.b - mean.b;
+      const dist = dr * dr + dg * dg + db * db;
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = i;
+      }
+    });
+    if (best >= 0 && bestDist <= EXCLUDED_MATCH_MAX_DIST) {
+      claimed.add(best);
+      kept.delete(best);
+    }
+  }
+  return kept;
+};

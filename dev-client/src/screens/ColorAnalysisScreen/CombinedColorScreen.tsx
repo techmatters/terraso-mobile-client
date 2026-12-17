@@ -62,6 +62,10 @@ import {
   histogramFromNativeBuckets,
   type RoiHistogram,
 } from 'terraso-mobile-client/model/color/dominantHistogram';
+import {
+  keptForDisplay,
+  maskedBase64,
+} from 'terraso-mobile-client/model/color/maskPreview';
 import {photoHistogramBuckets} from 'terraso-mobile-client/model/color/photoColorAnalysis';
 import {
   colorVarianceRgba,
@@ -113,6 +117,71 @@ const toRgb255 = (c: LinearRgb): Rgb255 => [
   linearToSrgb255(c.b),
 ];
 
+// Build a region's histogram LOADER — the single source of palette truth shared
+// by the dominant-colour editor (its checkboxes + big mask) AND the pipeline-grid
+// thumbnail mask, so the two always agree (same buckets ⇒ same default selection,
+// same reliable match of saved exclusions). It mirrors the headless measurement:
+//   - DNG + ROI → native full-res median-cut; mask preview from the decoded
+//     display thumbnail (a RAW render here would be wasteful for a preview).
+//   - non-DNG + ROI → native photo median-cut, JS jpeg-crop fallback.
+//   - no ROI (legacy) / no photo → JS median-cut on the stored thumbnail.
+const buildRoiHistogramLoader = (
+  region: CropResult,
+  photo: Photo | undefined,
+  dngUri: string | undefined,
+): (() => Promise<RoiHistogram>) => {
+  const roi = region.displayRoi;
+  const thumbBase64 = region.photo.base64;
+  const jpegHistogram = (base64: string): RoiHistogram => {
+    const d = decodeBase64Jpg(base64);
+    return histogramFromImage({data: d.data, width: d.width, height: d.height});
+  };
+  if (!photo || !roi) {
+    return async () => jpegHistogram(thumbBase64);
+  }
+  // The mask-preview raster. A restored session with no stored thumbnail (empty
+  // base64) crops one from the JPEG, lazily, only when a histogram is loaded.
+  const maskImage = async () => {
+    if (thumbBase64) {
+      return decodeBase64Jpg(thumbBase64);
+    }
+    const cropped = await regionFullResCropBase64(
+      {uri: photo.uri, width: photo.width, height: photo.height},
+      roi,
+    );
+    return decodeBase64Jpg(cropped);
+  };
+  if (dngUri) {
+    return async () =>
+      histogramFromNativeBuckets(
+        await histogramFromDng({
+          dngUri,
+          roi,
+          paletteSize: DEFAULT_PALETTE_SIZE,
+        }),
+        await maskImage(),
+      );
+  }
+  return async () => {
+    const buckets = await photoHistogramBuckets({
+      photoUri: photo.uri,
+      roi,
+      width: photo.width,
+      height: photo.height,
+      paletteSize: DEFAULT_PALETTE_SIZE,
+    });
+    if (buckets) {
+      return histogramFromNativeBuckets(buckets, await maskImage());
+    }
+    return jpegHistogram(
+      await regionFullResCropBase64(
+        {uri: photo.uri, width: photo.width, height: photo.height},
+        roi,
+      ),
+    );
+  };
+};
+
 // Colour variance of a decoded JPEG crop — the shared colour-aware uniformity
 // metric (var R + var G + var B). High variance (a shadow edge or two materials
 // inside the ROI) reads as "bad". Same metric + threshold the live capture
@@ -153,6 +222,11 @@ const ShareButton = ({photo, dngUri}: {photo: Photo; dngUri?: string}) => {
   const onShare = useCallback(async () => {
     // DNG first, then JPEG — same order as the working Raw Capture test share.
     const urls = [dngUri, photo.uri].filter((u): u is string => !!u);
+    console.log(
+      `[rawdbg] share: dngUri=${dngUri ?? '(none)'} jpegUri=${
+        photo.uri || '(none)'
+      } → sharing ${urls.length} file(s)`,
+    );
     if (urls.length === 0) {
       return;
     }
@@ -195,6 +269,12 @@ export type CombinedColorProps = {
   // skips re-measuring the pixels; re-cropping a region clears its seed to force
   // a fresh measurement.
   initialSamples?: {reference?: LinearRgb; soil?: LinearRgb};
+  // Stored per-region excluded-bucket means (histogram-editor edits) when
+  // reopening a saved image. Seeds `excluded` so a re-save PRESERVES the saved
+  // exclusions instead of nulling them; a re-crop/re-edit replaces them. (The
+  // mask preview itself uses the automatic selection, not these — see
+  // maskedCropBase64 for why content-addressed reconstruction is unreliable.)
+  initialExcluded?: {reference?: LinearRgb[]; soil?: LinearRgb[]};
   // An already-saved colour for this depth. When present (and no image has been
   // picked yet), the screen shows a results view instead of the entry buttons —
   // the full image / ROIs aren't persisted, so those stay unavailable.
@@ -232,6 +312,7 @@ export const CombinedColorScreen = ({
   dngUri: initialDng,
   initialState,
   initialSamples,
+  initialExcluded,
   existingColor,
   onEnterValues,
   onSaved,
@@ -253,7 +334,9 @@ export const CombinedColorScreen = ({
   const [overrides, setOverrides] = useState<Overrides>(
     () => initialSamples ?? {},
   );
-  const [excluded, setExcluded] = useState<Excluded>({});
+  const [excluded, setExcluded] = useState<Excluded>(
+    () => initialExcluded ?? {},
+  );
   // The crop base64 fed to the dominant-colour editor. For a DNG it's the
   // raw-decoded ROI (not the ISP crop); for other formats it's the stored crop.
   const [editLoad, setEditLoad] = useState<
@@ -297,12 +380,8 @@ export const CombinedColorScreen = ({
   }, []);
 
   // Open the dominant-colour editor for an explicit region. Builds its histogram
-  // LOADER (invoked by the editor, with a spinner) rather than the pixels
-  // directly:
-  //   - DNG → native full-res median-cut palette (fast); the mask uses the
-  //     decoded display thumbnail.
-  //   - other formats → full-res crop + JS median-cut.
-  // No displayRoi (legacy) → JS histogram on the stored thumbnail. Takes the
+  // LOADER (invoked by the editor, with a spinner) via the shared builder — the
+  // SAME palette the grid thumbnail mask uses, so the two never diverge. Takes the
   // region explicitly so a just-finished re-crop can re-open with its fresh ROI
   // (state hasn't settled yet).
   const openEditorFor = useCallback(
@@ -310,65 +389,7 @@ export const CombinedColorScreen = ({
       if (!photo) {
         return;
       }
-      const roi = region.displayRoi;
-      const thumbBase64 = region.photo.base64;
-      const jpegHistogram = (base64: string): RoiHistogram => {
-        const d = decodeBase64Jpg(base64);
-        return histogramFromImage({
-          data: d.data,
-          width: d.width,
-          height: d.height,
-        });
-      };
-      // The mask-preview raster. A restored session carries no stored thumbnail
-      // (empty base64) to keep re-open fast, so crop one now from the JPEG
-      // (never the DNG — this is only a display preview, so a RAW render here
-      // would be wasteful). Done lazily, only when the editor is opened.
-      const maskImage = async () => {
-        if (thumbBase64) {
-          return decodeBase64Jpg(thumbBase64);
-        }
-        const cropped = await regionFullResCropBase64(
-          {uri: photo.uri, width: photo.width, height: photo.height},
-          roi!,
-        );
-        return decodeBase64Jpg(cropped);
-      };
-      const loader: () => Promise<RoiHistogram> =
-        dngUri && roi
-          ? async () =>
-              histogramFromNativeBuckets(
-                await histogramFromDng({
-                  dngUri,
-                  roi,
-                  paletteSize: DEFAULT_PALETTE_SIZE,
-                }),
-                await maskImage(),
-              )
-          : roi
-            ? async () => {
-                // Non-RAW: native photo histogram (same C++ median-cut as RAW),
-                // with the thumbnail for the mask preview — mirrors the DNG
-                // branch. Falls back to the JS jpeg crop when native photo
-                // decoding is unavailable (Android < API 28) or fails.
-                const buckets = await photoHistogramBuckets({
-                  photoUri: photo.uri,
-                  roi,
-                  width: photo.width,
-                  height: photo.height,
-                  paletteSize: DEFAULT_PALETTE_SIZE,
-                });
-                if (buckets) {
-                  return histogramFromNativeBuckets(buckets, await maskImage());
-                }
-                return jpegHistogram(
-                  await regionFullResCropBase64(
-                    {uri: photo.uri, width: photo.width, height: photo.height},
-                    roi,
-                  ),
-                );
-              }
-            : async () => jpegHistogram(thumbBase64);
+      const loader = buildRoiHistogramLoader(region, photo, dngUri);
       // Store the loader itself (useState treats a bare function as an updater,
       // so wrap it).
       setEditLoad(() => loader);
@@ -516,6 +537,7 @@ export const CombinedColorScreen = ({
         key="edit-ref"
         title={t('soil.color.reference')}
         loadHistogram={editLoad}
+        initialExcludedMeans={excluded.reference}
         onEditRoi={() => {
           setRecropFromEditor(true);
           setMode('crop-ref');
@@ -530,6 +552,7 @@ export const CombinedColorScreen = ({
         key="edit-soil"
         title={t('soil.color.soil')}
         loadHistogram={editLoad}
+        initialExcludedMeans={excluded.soil}
         onEditRoi={() => {
           setRecropFromEditor(true);
           setMode('crop-soil');
@@ -747,6 +770,53 @@ const CombinedReview = ({
       .finally(() => setDownloading(false));
   }, [onLoad]);
 
+  // Masked crop thumbnails: each region's image with its non-selected (unkept)
+  // buckets whited out — the same view as the dominant-colour editor's big
+  // preview. Built from the SAME histogram loader the editor uses (full-res
+  // native palette) and the SAME kept set (saved exclusions when present, else
+  // the automatic default), so the grid thumbnail, the editor, and the measured
+  // colour all agree. Computed off the render thread; falls back to the plain crop
+  // until ready / when there's no image.
+  const [maskedCrops, setMaskedCrops] = useState<{
+    reference?: string;
+    soil?: string;
+  }>({});
+  const refBase64 = reference.photo.base64;
+  const soilBase64 = soil.photo.base64;
+  const excludedRef = excluded.reference;
+  const excludedSoil = excluded.soil;
+  useEffect(() => {
+    if (!photo) {
+      setMaskedCrops({});
+      return;
+    }
+    let cancelled = false;
+    const build = async (
+      region: CropResult,
+      excludedMeans?: LinearRgb[],
+    ): Promise<string | undefined> => {
+      try {
+        const hist = await buildRoiHistogramLoader(region, photo, dngUri)();
+        return maskedBase64(hist, keptForDisplay(hist, excludedMeans));
+      } catch (err) {
+        console.warn('[combinedColor] mask preview failed', err);
+        return undefined;
+      }
+    };
+    (async () => {
+      const [ref, soilMask] = await Promise.all([
+        build(reference, excludedRef),
+        build(soil, excludedSoil),
+      ]);
+      if (!cancelled) {
+        setMaskedCrops({reference: ref, soil: soilMask});
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [photo, dngUri, reference, soil, excludedRef, excludedSoil]);
+
   const displayColor: MunsellColor | undefined = colorResult
     ? 'result' in colorResult
       ? colorResult.result
@@ -775,14 +845,14 @@ const CombinedReview = ({
 
   const referenceColumn: PipelineColumn = {
     heading: t('soil.color.reference'),
-    cropBase64: reference.photo.base64,
+    cropBase64: maskedCrops.reference ?? refBase64,
     measuredRgb: measured?.referenceRgb,
     finalCss: refExpectedCss,
     finalLabel: t('colorCamera.info.refCard'),
   };
   const soilColumn: PipelineColumn = {
     heading: t('soil.color.soil'),
-    cropBase64: soil.photo.base64,
+    cropBase64: maskedCrops.soil ?? soilBase64,
     measuredRgb: measured?.soilRgb,
     finalCss: soilCorrectedCss,
     finalLabel: t('colorCamera.info.resultChip'),

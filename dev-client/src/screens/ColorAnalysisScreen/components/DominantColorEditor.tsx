@@ -15,7 +15,7 @@
  * along with this program. If not, see https://www.gnu.org/licenses/.
  */
 
-import {useEffect, useMemo, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {
   ActivityIndicator,
@@ -24,9 +24,6 @@ import {
   Pressable,
   StyleSheet,
 } from 'react-native';
-
-import {Buffer} from '@craftzdog/react-native-buffer';
-import {encode} from 'jpeg-js';
 
 import {Fab} from 'terraso-mobile-client/components/buttons/Fab';
 import {Icon} from 'terraso-mobile-client/components/icons/Icon';
@@ -41,22 +38,16 @@ import {SafeScrollViewWithFab} from 'terraso-mobile-client/components/safeview/S
 import {linearToSrgb255} from 'terraso-mobile-client/model/color/colorDetection';
 import {
   bucketDisplayRgb,
-  defaultKept,
   keptAverageLinear,
-  maskRgba,
   type RoiHistogram,
 } from 'terraso-mobile-client/model/color/dominantHistogram';
+import {
+  keptForDisplay,
+  maskedBase64,
+} from 'terraso-mobile-client/model/color/maskPreview';
 import type {LinearRgb} from 'terraso-mobile-client/model/rawColor/types';
 import {AppBar} from 'terraso-mobile-client/navigation/components/AppBar';
 import {ScreenScaffold} from 'terraso-mobile-client/screens/ScreenScaffold';
-
-// jpeg-js's ENCODER references a global `Buffer` (Node), which React Native
-// doesn't provide — without this the editor crashes with "Property 'Buffer'
-// doesn't exist". Point it at the RN buffer polyfill the app already uses.
-const g = globalThis as {Buffer?: unknown};
-if (typeof g.Buffer === 'undefined') {
-  g.Buffer = Buffer;
-}
 
 const css = (rgb: [number, number, number]) =>
   `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
@@ -64,15 +55,8 @@ const css = (rgb: [number, number, number]) =>
 const linearCss = (c: LinearRgb) =>
   css([linearToSrgb255(c.r), linearToSrgb255(c.g), linearToSrgb255(c.b)]);
 
-const maskedDataUri = (
-  hist: RoiHistogram,
-  kept: ReadonlySet<number>,
-): string => {
-  const {width, height} = hist.preview;
-  const rgba = maskRgba(hist.preview, kept);
-  const {data} = encode({data: rgba, width, height}, 85);
-  return `data:image/jpeg;base64,${Buffer.from(data).toString('base64')}`;
-};
+const maskedDataUri = (hist: RoiHistogram, kept: ReadonlySet<number>): string =>
+  `data:image/jpeg;base64,${maskedBase64(hist, kept)}`;
 
 type Props = {
   title: string;
@@ -83,6 +67,13 @@ type Props = {
   // When provided, an edit badge on the preview jumps to the ROI crop editor so
   // the user can re-select the region without leaving for the review screen.
   onEditRoi?: () => void;
+  // The region's previously-excluded bucket MEANS (from an earlier edit this
+  // session, or a restored save). When present, the editor seeds its checkboxes
+  // from these instead of the automatic default, so reopening the editor shows —
+  // and preserves — the user's selection rather than resetting it. Read once on
+  // mount (the editor is remounted per open), so a changing array identity never
+  // reloads the histogram.
+  initialExcludedMeans?: readonly LinearRgb[];
   // Returns the kept-average colour AND the mean colours of the excluded
   // (unchecked) buckets, so the caller can persist the exclusions for session
   // restore (content-addressed by mean colour, not index — §2c).
@@ -100,11 +91,15 @@ export const DominantColorEditor = ({
   title,
   loadHistogram,
   onEditRoi,
+  initialExcludedMeans,
   onDone,
 }: Props) => {
   const {t} = useTranslation();
   const [hist, setHist] = useState<RoiHistogram | null>(null);
   const [kept, setKept] = useState<Set<number>>(new Set());
+  // Snapshot the prior exclusions ONCE (the editor remounts per open) so the load
+  // effect can seed from them without depending on the array's identity.
+  const initialExcludedRef = useRef(initialExcludedMeans);
 
   useEffect(() => {
     let cancelled = false;
@@ -115,7 +110,10 @@ export const DominantColorEditor = ({
             return;
           }
           setHist(h);
-          setKept(defaultKept(h.buckets));
+          // Reopen with the user's saved selection; fall back to the automatic
+          // default only when there's no prior edit. Same helper the parent grid
+          // uses, so the two stay in lock-step.
+          setKept(keptForDisplay(h, initialExcludedRef.current));
         })
         .catch(err => {
           if (!cancelled) {

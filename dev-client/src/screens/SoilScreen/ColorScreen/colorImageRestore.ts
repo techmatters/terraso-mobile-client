@@ -78,6 +78,10 @@ export type RestoredImageSession = {
   // Stored per-region samples, so the pipeline skips re-measuring on reopen and
   // the result is shown even with no image.
   samples?: {reference?: LinearRgb; soil?: LinearRgb};
+  // Stored per-region excluded-bucket means (histogram-editor edits), so the
+  // mask preview on reopen reproduces the user's selection rather than the
+  // automatic one.
+  excluded?: {reference?: LinearRgb[]; soil?: LinearRgb[]};
   // True when there's no local image but one is on S3 (uploaded marker set) —
   // the review offers a Load button.
   loadable?: boolean;
@@ -90,6 +94,23 @@ const sampleOf = (v: {r: number; g: number; b: number} | null | undefined) =>
 const samplesOf = (data: DepthDependentSoilData) => ({
   reference: sampleOf(data.colorReferenceSample),
   soil: sampleOf(data.colorSoilSample),
+});
+
+// Saved per-region excluded-bucket means (the user's histogram-editor edits),
+// stripped of any GraphQL __typename. Undefined per region when none were saved,
+// so the mask preview falls back to the automatic selection.
+const excludedList = (
+  v: ({r: number; g: number; b: number} | null)[] | null | undefined,
+): LinearRgb[] | undefined =>
+  v && v.length > 0
+    ? v
+        .filter((c): c is {r: number; g: number; b: number} => !!c)
+        .map(c => ({r: c.r, g: c.g, b: c.b}))
+    : undefined;
+
+const excludedOf = (data: DepthDependentSoilData) => ({
+  reference: excludedList(data.colorExcludedBucketsRef),
+  soil: excludedList(data.colorExcludedBucketsSoil),
 });
 
 // Build the full (photo-present) session from a resolved local JPEG: companion
@@ -106,11 +127,12 @@ const buildFullSession = async (
   const {width, height} = await imageSize(jpegUri);
   const photo: Photo = {uri: jpegUri, width, height};
   const samples = samplesOf(data);
+  const excluded = excludedOf(data);
 
   const refRoi = data.colorReferenceRoi;
   const soilRoi = data.colorSoilRoi;
   if (!refRoi || !soilRoi) {
-    return {photo, dngUri, samples};
+    return {photo, dngUri, samples, excluded};
   }
   const [refB64, soilB64] = await regionCropsBase64(
     {uri: jpegUri, width, height, dngUri},
@@ -121,6 +143,7 @@ const buildFullSession = async (
     photo,
     dngUri,
     samples,
+    excluded,
     initialState: {
       reference: buildCrop(refRoi, refB64, photo),
       soil: buildCrop(soilRoi, soilB64, photo),

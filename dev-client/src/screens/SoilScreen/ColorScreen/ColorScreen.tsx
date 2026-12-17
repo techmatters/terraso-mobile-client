@@ -70,6 +70,9 @@ export const ColorScreen = (allProps: ColorScreenProps) => {
   // Stored samples only exist on a restored session; a fresh camera/pick has
   // none, so the pipeline measures those from pixels.
   const activeSamples = picked?.samples;
+  // Stored histogram-editor exclusions (restored session only) so the mask
+  // preview reproduces the user's selection rather than the automatic one.
+  const activeExcluded = picked?.excluded;
   const activeLoadable = picked?.loadable;
   // Any opened session — a route-carried camera photo, or a pick/restore
   // (which may be samples-only, with no photo). Drives whether we show the
@@ -141,6 +144,7 @@ export const ColorScreen = (allProps: ColorScreenProps) => {
               dngUri={activeDng}
               initialState={activeInitialState}
               initialSamples={activeSamples}
+              initialExcluded={activeExcluded}
               existingColor={imageColor}
               loadable={activeLoadable}
               onLoad={onLoad}
