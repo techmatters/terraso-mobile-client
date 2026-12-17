@@ -242,7 +242,7 @@ exports[`renders correctly 1`] = `
                                         "top": 0,
                                       }
                                     }
-                                    gestureTestID="screen-back-button"
+                                    gestureTestID="screen-close-button"
                                     handlerTag={1}
                                     hasLongPressHandler={false}
                                     hitSlop={
@@ -283,7 +283,7 @@ exports[`renders correctly 1`] = `
                                     }
                                     tapAnimationInDuration={50}
                                     tapAnimationOutDuration={100}
-                                    testID="screen-back-button"
+                                    testID="screen-close-button"
                                     testOnly_onPress={[Function]}
                                     underlayColor="transparent"
                                   >
