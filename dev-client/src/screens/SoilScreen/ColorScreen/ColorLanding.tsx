@@ -40,7 +40,7 @@ import {
   munsellToString,
 } from 'terraso-mobile-client/model/color/colorConversions';
 import {MunsellColor} from 'terraso-mobile-client/model/color/types';
-import {colorImageCache} from 'terraso-mobile-client/model/rawColor/colorImageCache.default';
+import {colorImageStore} from 'terraso-mobile-client/model/rawColor/colorImageStore.default';
 import {useNavigation} from 'terraso-mobile-client/navigation/hooks/useNavigation';
 import {
   RestoredImageSession,
@@ -118,7 +118,7 @@ export const ColorLanding = ({
   // Open the image screen (instead of the source picker) when there's anything
   // to show: a locally-cached image, OR stored samples (so the user can re-pick
   // the reference card / Load the image even with no local file).
-  const hasLocal = !!colorImageCache.getLocalImage(props.siteId, depth, 'jpeg');
+  const hasLocal = !!colorImageStore.getLocalImage(props.siteId, depth, 'jpeg');
   const hasSamples =
     data.colorReferenceSample != null && data.colorSoilSample != null;
   const canOpenImage = hasLocal || hasSamples;

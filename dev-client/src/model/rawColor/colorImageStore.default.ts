@@ -92,6 +92,15 @@ export const colorImageStore = createColorImageStore(
   createColorImageCache(evictableFs, EVICTABLE_KEEP_LAST_N),
 );
 
+/** Copy a freshly-captured (or picked/downloaded) source file into the protected
+ *  tier under the deterministic name. Returns the protected uri. */
+export const putProtectedImage = (
+  siteId: string,
+  depth: ColorImageDepth,
+  kind: ColorImageKind,
+  srcUri: string,
+): Promise<string> => colorImageStore.putProtected(siteId, depth, kind, srcUri);
+
 /**
  * Keep-last-N eviction of the evictable tier, protecting nothing extra (all
  * evictable files are uploaded + re-downloadable; in-use / un-uploaded files

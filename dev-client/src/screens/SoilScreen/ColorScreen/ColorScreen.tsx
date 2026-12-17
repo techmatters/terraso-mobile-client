@@ -22,6 +22,7 @@ import {ScreenDataRequirements} from 'terraso-mobile-client/components/dataRequi
 import {Photo} from 'terraso-mobile-client/components/inputs/image/ImagePicker';
 import {SiteRoleContextProvider} from 'terraso-mobile-client/context/SiteRoleContext';
 import {fullMunsellColor} from 'terraso-mobile-client/model/color/colorConversions';
+import {useProtectedImage} from 'terraso-mobile-client/model/rawColor/colorImageInUse';
 import {useNavigation} from 'terraso-mobile-client/navigation/hooks/useNavigation';
 import {CombinedColorScreen} from 'terraso-mobile-client/screens/ColorAnalysisScreen/CombinedColorScreen';
 import {ColorAnalysisContextState} from 'terraso-mobile-client/screens/ColorAnalysisScreen/context/colorAnalysisContext';
@@ -78,6 +79,19 @@ export const ColorScreen = (allProps: ColorScreenProps) => {
   // (which may be samples-only, with no photo). Drives whether we show the
   // image screen vs the Landing.
   const hasSession = !!photo || !!picked;
+
+  // Hold this (site, depth) image in the protected tier for as long as the
+  // colour feature is open, so the OS can't purge the bytes mid-session; on
+  // leaving, uploaded kinds demote back to the evictable tier.
+  useProtectedImage(
+    props.siteId,
+    props.depthInterval.depthInterval,
+    {
+      jpeg: data.colorImageJpegUploaded != null,
+      raw: data.colorImageRawUploaded != null,
+    },
+    hasSession,
+  );
 
   const onPickImage = useCallback(
     (p: Photo, d?: string) => setPicked({photo: p, dngUri: d}),

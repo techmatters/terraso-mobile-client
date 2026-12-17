@@ -50,9 +50,8 @@ import {
   InvalidColorResult,
   MunsellColor,
 } from 'terraso-mobile-client/model/color/types';
+import {putProtectedImage} from 'terraso-mobile-client/model/rawColor/colorImageStore.default';
 import {useSelectedReference} from 'terraso-mobile-client/model/rawColor/referenceColorSelection';
-import type {SoilImageFile} from 'terraso-mobile-client/model/rawColor/soilImageQueue';
-import {soilImageQueue} from 'terraso-mobile-client/model/rawColor/soilImageQueue.default';
 import {updateDepthDependentSoilData} from 'terraso-mobile-client/model/soilData/soilDataSlice';
 import {useNavigation} from 'terraso-mobile-client/navigation/hooks/useNavigation';
 import {useColorAnalysisContext} from 'terraso-mobile-client/screens/ColorAnalysisScreen/context/colorAnalysisContext';
@@ -60,7 +59,7 @@ import {useColorAnalysisNavigation} from 'terraso-mobile-client/screens/ColorAna
 import {ScreenScaffold} from 'terraso-mobile-client/screens/ScreenScaffold';
 import {ColorDisplay} from 'terraso-mobile-client/screens/SoilScreen/ColorScreen/components/ColorDisplay';
 import {PhotoConditions} from 'terraso-mobile-client/screens/SoilScreen/ColorScreen/components/PhotoConditions';
-import {useDispatch, useSelector} from 'terraso-mobile-client/store';
+import {useDispatch} from 'terraso-mobile-client/store';
 
 // Rect within the container where the Image actually paints, accounting
 // for resizeMode="contain" letterboxing. Mirrors RN's internal math.
@@ -170,9 +169,6 @@ export const ColorAnalysisHomeScreen = () => {
   const [colorResult, setColorResult] = useState<InvalidColorResult | null>(
     null,
   );
-  const siteName = useSelector(
-    state => state.site.sites[pitProps.siteId]?.name ?? pitProps.siteId,
-  );
   const {reference: selectedRef} = useSelectedReference();
 
   // Queue the captured photo for upload when the user leaves this screen,
@@ -191,26 +187,19 @@ export const ColorAnalysisHomeScreen = () => {
         return;
       }
       enqueuedRef.current = true;
-      // New Preview UX supplies both a JPEG and a DNG on RAW-capable devices
-      // (jpeg-only when simulating no-RAW); the old pick-image flow only
-      // ever produces a JPEG. Build the files array from whatever's present.
-      const files: SoilImageFile[] = [
-        {kind: 'jpeg', uri: photoUri, contentType: 'image/jpeg'},
-      ];
-      if (dngUri) {
-        files.push({
-          kind: 'raw',
-          uri: dngUri,
-          contentType: 'image/x-adobe-dng',
-        });
-      }
-      soilImageQueue
-        .enqueue({siteId, siteName, depth: depthInterval, files})
-        .catch(err => {
-          console.warn('[soilImageQueue] enqueue failed', err);
-        });
+      // Copy the capture into the protected tier of the image store so it
+      // survives until uploaded (New Preview UX supplies both JPEG + DNG on
+      // RAW-capable devices; the pick-image flow a JPEG only).
+      (async () => {
+        await putProtectedImage(siteId, depthInterval, 'jpeg', photoUri);
+        if (dngUri) {
+          await putProtectedImage(siteId, depthInterval, 'raw', dngUri);
+        }
+      })().catch(err => {
+        console.warn('[colorImageStore] protect capture failed', err);
+      });
     };
-  }, [siteId, siteName, depthInterval, photoUri, dngUri]);
+  }, [siteId, depthInterval, photoUri, dngUri]);
 
   const dispatchColor = useCallback(
     (color: MunsellColor) => {

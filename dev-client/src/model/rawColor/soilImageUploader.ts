@@ -21,39 +21,36 @@ import {File} from 'expo-file-system';
 
 import * as soilImageService from 'terraso-client-shared/soilId/soilImageService';
 
-import type {
-  SoilImageContentType,
-  SoilImageFileKind,
-  SoilImageQueue,
-  SoilImageQueueEntry,
-} from 'terraso-mobile-client/model/rawColor/soilImageQueue';
-import {soilImageQueue} from 'terraso-mobile-client/model/rawColor/soilImageQueue.default';
-
-// Drains the Soil Images queue one entry at a time through the backend's
-// presigned-URL flow (see terraso-backend docs/soil_image_upload_api.md):
+// Uploads soil-colour captures to S3 through the backend's presigned-URL flow
+// (see terraso-backend docs/soil_image_upload_api.md):
 //   (1) GraphQL `requestSoilImageUploadUrl` returns {uploadUrl, objectKey};
 //   (2) HTTP PUT the file bytes with a matching Content-Type header, NO
 //       Authorization header (the presigned URL carries its own).
 //
-// Per color-final-plan.md:
-//   - Sequential only (one entry at a time).
-//   - On success: queue.markUploaded(id) → entry leaves the pending list but
-//     its file is KEPT (retention passes to the local image cache's
-//     keep-last-N, §2b); an optional onUploaded(entry) seam records the "image
-//     on S3" markers + evicts.
-//   - On failure: queue.markFailed(id, reason); the entry stays visible so
-//     the user can re-tap Upload to retry.
-//   - A partial PUT caught by app-kill is handled by the queue's startup
-//     recovery (uploading → failed('Upload interrupted')) in
-//     soilImageQueue.default.ts.
-//
-// Scope note: the backend's Phase-1 API has NO confirm step and no DB
-// record for the upload. All we get back is objectKey; we trust the 200 on
-// the PUT as success and drop the local entry.
+// Single-source model (docs/soil-image-storage-design.md): there is no persisted
+// upload queue. The caller passes the items to upload (computed from the local
+// store + the depth records' upload markers) and, via `onUploaded`, records the
+// "image on S3" markers + demotes the files to the evictable tier. Failures are
+// in-memory only — a file whose marker is still unset simply shows as pending and
+// is retried on the next Upload.
 
-// Backend accepts 1-32 chars of [A-Za-z0-9_-]. Pair convention from the
-// plan: a RAW+JPEG capture maps to main-raw / main-jpeg; a jpeg-only
-// capture maps to main-jpeg alone.
+/** Media-type the S3 presigned URL expects — must match the upload PUT. */
+export type SoilImageContentType = 'image/x-adobe-dng' | 'image/jpeg';
+
+export type SoilImageFileKind = 'raw' | 'jpeg';
+
+/** One identity to upload: its (siteId, depth) + the local files to PUT. */
+export type UploadItem = {
+  siteId: string;
+  depth: {start: number; end: number};
+  files: {
+    kind: SoilImageFileKind;
+    uri: string;
+    contentType: SoilImageContentType;
+  }[];
+};
+
+// Backend `name` convention: a RAW+JPEG capture maps to main-raw / main-jpeg.
 const uploadName = (kind: SoilImageFileKind): string =>
   kind === 'raw' ? 'main-raw' : 'main-jpeg';
 
@@ -102,9 +99,6 @@ const requestUploadUrl = async (args: {
   if (!payload) {
     throw new Error('requestSoilImageUploadUrl returned no payload');
   }
-  // `errors` is `GenericScalar` on the backend (opaque JSON) — the service
-  // exposes it as `unknown`, so formatErrors is still responsible for
-  // normalising whatever shape comes through.
   const errorMessage = formatErrors(payload.errors);
   if (errorMessage) {
     throw new Error(errorMessage);
@@ -120,11 +114,8 @@ const putFile = async (
   fileUri: string,
   contentType: SoilImageContentType,
 ): Promise<void> => {
-  // File#bytes returns the whole file in memory. For a 25MB iPhone DNG this
-  // is fine (RN has plenty of headroom) and `fetch` body accepts a typed
-  // array directly. If we ever need to stream large files, switch to an
-  // expo-file-system uploadAsync (which uses NSURLSession / OkHttp
-  // natively) and lose the in-memory slurp — not needed today.
+  // File#bytes returns the whole file in memory. For a 25MB iPhone DNG this is
+  // fine; switch to expo-file-system uploadAsync if we ever need streaming.
   const bytes = await new File(fileUri).bytes();
   const response = await fetch(uploadUrl, {
     method: 'PUT',
@@ -141,14 +132,14 @@ const putFile = async (
   }
 };
 
-/** Uploads every file in an entry under distinct `name` values. Throws on
- *  first failure so the caller can mark the whole entry failed. */
-const uploadEntry = async (entry: SoilImageQueueEntry): Promise<void> => {
-  for (const file of entry.files) {
+/** Uploads every file in an item under distinct `name` values. Throws on first
+ *  failure so the caller can skip its onUploaded. */
+const uploadItem = async (item: UploadItem): Promise<void> => {
+  for (const file of item.files) {
     const {uploadUrl} = await requestUploadUrl({
-      siteId: entry.siteId,
-      depthStart: entry.depth.start,
-      depthEnd: entry.depth.end,
+      siteId: item.siteId,
+      depthStart: item.depth.start,
+      depthEnd: item.depth.end,
       contentType: file.contentType,
       name: uploadName(file.kind),
     });
@@ -156,10 +147,9 @@ const uploadEntry = async (entry: SoilImageQueueEntry): Promise<void> => {
   }
 };
 
-// Module-local scheduler state. There is exactly one app-wide uploader;
-// trying to start a second while one is running is a no-op. Cancel is
-// cooperative — the in-flight entry completes (whole entry rolled back to
-// failed if we tripped mid-file).
+// Module-local scheduler state. There is exactly one app-wide uploader; starting
+// a second while one runs is a no-op. Cancel is cooperative (the in-flight item
+// completes).
 let running = false;
 let cancelRequested = false;
 const runningListeners = new Set<() => void>();
@@ -177,70 +167,34 @@ export const subscribeToUploader = (fn: () => void): (() => void) => {
 export const isUploaderRunning = (): boolean => running;
 
 /**
- * Walks `queue.nextQueued()` sequentially:
- *  - markUploading → uploadEntry → remove (on success) / markFailed (on throw)
- *  - loops until no more `queued` entries OR cancelUpload() is called.
- *
- * Tapping Upload is treated as "try everything again": any entries sitting
- * in `failed` state get re-queued up front so the loop picks them up (the
- * previous no-retry behaviour left the user with a list that showed items
- * but refused to touch them on retap — confusing and unreachable without
- * clearing + re-capturing).
- *
- * Safe to call repeatedly; no-ops if already running. The returned promise
- * resolves when the drain finishes (nothing more queued, or cancelled).
+ * Upload the given items sequentially. After each item's files all upload, calls
+ * `onUploaded(item)` (which records the S3 markers + demotes to evictable).
+ * A failed item is logged and skipped — it stays pending (marker unset) for the
+ * next Upload. Safe to call repeatedly; no-ops if already running.
  */
 export const runSequentialUpload = async (
-  queue: SoilImageQueue = soilImageQueue,
-  opts?: {
-    // Called once per entry after all its files upload, BEFORE the entry is
-    // removed. Lets the caller record the "image on S3" markers on the depth
-    // record (colorImage*Uploaded). A throw here is logged but never flips the
-    // (successful) upload to failed.
-    onUploaded?: (entry: SoilImageQueueEntry) => void | Promise<void>;
-  },
+  items: UploadItem[],
+  opts: {onUploaded: (item: UploadItem) => void | Promise<void>},
 ): Promise<void> => {
   if (running) {
     return;
-  }
-  for (const entry of queue.list()) {
-    if (entry.status === 'failed') {
-      queue.markQueued(entry.id);
-    }
   }
   running = true;
   cancelRequested = false;
   notifyRunning();
   try {
-    while (!cancelRequested) {
-      const next = queue.nextQueued();
-      if (!next) {
-        return;
+    for (const item of items) {
+      if (cancelRequested) {
+        break;
       }
-      queue.markUploading(next.id);
       try {
-        await uploadEntry(next);
-        // Keep the files — retention passes to the local image cache (§2b).
-        // Remove the entry from the pending list FIRST so onUploaded (which
-        // may run keep-last-N eviction) no longer sees this file as pending.
-        queue.markUploaded(next.id);
-        try {
-          await opts?.onUploaded?.(next);
-        } catch (markErr) {
-          console.warn(
-            '[soilImageUploader] onUploaded callback failed (upload still succeeded)',
-            markErr,
-          );
-        }
+        await uploadItem(item);
+        await opts.onUploaded(item);
       } catch (err) {
-        // Log a line per file so the console shows both the site/depth
-        // context and the full error — the queue entry only keeps a
-        // short reason for the UI.
         console.warn(
-          `[soilImageUploader] upload failed site=${next.siteId} depth=${next.depth.start}-${next.depth.end} entry=${next.id}:`,
+          `[soilImageUploader] upload failed site=${item.siteId} depth=${item.depth.start}-${item.depth.end}:`,
           err,
         );
-        queue.markFailed(next.id, String(err));
       }
     }
   } finally {
@@ -250,8 +204,7 @@ export const runSequentialUpload = async (
   }
 };
 
-/** Requests the in-flight uploader to stop after the current entry. No-op
- *  when the uploader isn't running. */
+/** Requests the in-flight uploader to stop after the current item. */
 export const cancelUpload = (): void => {
   if (running) {
     cancelRequested = true;

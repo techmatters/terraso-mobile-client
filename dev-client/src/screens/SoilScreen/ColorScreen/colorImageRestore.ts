@@ -23,9 +23,9 @@ import {Photo} from 'terraso-mobile-client/components/inputs/image/ImagePicker';
 import {regionCropsBase64} from 'terraso-mobile-client/model/color/regionMeasurement';
 import {ColorImageDepth} from 'terraso-mobile-client/model/rawColor/colorImageCache';
 import {
-  colorImageCache,
+  colorImageStore,
   loadColorImage,
-} from 'terraso-mobile-client/model/rawColor/colorImageCache.default';
+} from 'terraso-mobile-client/model/rawColor/colorImageStore.default';
 import type {LinearRgb} from 'terraso-mobile-client/model/rawColor/types';
 import {CropResult} from 'terraso-mobile-client/screens/ColorAnalysisScreen/components/ColorCropScreen';
 import {ColorAnalysisContextState} from 'terraso-mobile-client/screens/ColorAnalysisScreen/context/colorAnalysisContext';
@@ -123,7 +123,7 @@ const buildFullSession = async (
   jpegUri: string,
 ): Promise<RestoredImageSession> => {
   const dngUri =
-    colorImageCache.getLocalImage(siteId, depth, 'raw') ?? undefined;
+    colorImageStore.getLocalImage(siteId, depth, 'raw') ?? undefined;
   const {width, height} = await imageSize(jpegUri);
   const photo: Photo = {uri: jpegUri, width, height};
   const samples = samplesOf(data);
@@ -161,7 +161,7 @@ export const restoreImageSession = async (
   depth: ColorImageDepth,
   data: DepthDependentSoilData,
 ): Promise<RestoredImageSession | null> => {
-  const jpegUri = colorImageCache.getLocalImage(siteId, depth, 'jpeg');
+  const jpegUri = colorImageStore.getLocalImage(siteId, depth, 'jpeg');
   if (!jpegUri) {
     return null;
   }
@@ -186,7 +186,7 @@ export const restoreImageMetaOnly = (
   }
   const loadable =
     data.colorImageJpegUploaded != null &&
-    !colorImageCache.getLocalImage(siteId, depth, 'jpeg');
+    !colorImageStore.getLocalImage(siteId, depth, 'jpeg');
   return {
     samples,
     loadable,

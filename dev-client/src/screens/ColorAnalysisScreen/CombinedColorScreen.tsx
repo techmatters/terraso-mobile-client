@@ -76,12 +76,10 @@ import {
 import {regionFullResCropBase64} from 'terraso-mobile-client/model/color/regionMeasurement';
 import {MunsellColor} from 'terraso-mobile-client/model/color/types';
 import {
-  colorImageCache,
   deleteColorImage,
-} from 'terraso-mobile-client/model/rawColor/colorImageCache.default';
+  putProtectedImage,
+} from 'terraso-mobile-client/model/rawColor/colorImageStore.default';
 import {useSelectedReference} from 'terraso-mobile-client/model/rawColor/referenceColorSelection';
-import type {SoilImageFile} from 'terraso-mobile-client/model/rawColor/soilImageQueue';
-import {soilImageQueue} from 'terraso-mobile-client/model/rawColor/soilImageQueue.default';
 import type {LinearRgb} from 'terraso-mobile-client/model/rawColor/types';
 import {updateDepthDependentSoilData} from 'terraso-mobile-client/model/soilData/soilDataSlice';
 import {AppBar} from 'terraso-mobile-client/navigation/components/AppBar';
@@ -109,7 +107,7 @@ import {ScreenScaffold} from 'terraso-mobile-client/screens/ScreenScaffold';
 import {ColorDisplay} from 'terraso-mobile-client/screens/SoilScreen/ColorScreen/components/ColorDisplay';
 import {PhotoConditions} from 'terraso-mobile-client/screens/SoilScreen/ColorScreen/components/PhotoConditions';
 import {SoilPitInputScreenProps} from 'terraso-mobile-client/screens/SoilScreen/components/SoilPitInputScreenScaffold';
-import {useDispatch, useSelector} from 'terraso-mobile-client/store';
+import {useDispatch} from 'terraso-mobile-client/store';
 
 const toRgb255 = (c: LinearRgb): Rgb255 => [
   linearToSrgb255(c.r),
@@ -473,11 +471,29 @@ export const CombinedColorScreen = ({
         setMode('review');
       } else if (onCancel) {
         e.preventDefault();
+        // Discard a fresh, never-saved capture's protected file — nothing
+        // references it once we leave. Keep files when re-editing an image that
+        // was already saved (existingColor).
+        if (photo && !existingColor) {
+          deleteColorImage(
+            pitProps.siteId,
+            pitProps.depthInterval.depthInterval,
+          );
+        }
         onCancel();
       }
     });
     return unsub;
-  }, [navigation, mode, reference, soil, onCancel]);
+  }, [
+    navigation,
+    mode,
+    reference,
+    soil,
+    onCancel,
+    photo,
+    existingColor,
+    pitProps,
+  ]);
 
   const onSwap = useCallback(() => {
     setReference(soil);
@@ -744,9 +760,6 @@ const CombinedReview = ({
   const {t} = useTranslation();
   const dispatch = useDispatch();
   const navigation = useNavigation();
-  const siteName = useSelector(
-    state => state.site.sites[pitProps.siteId]?.name ?? pitProps.siteId,
-  );
   const {reference: selectedRef} = useSelectedReference();
   const {measured, colorResult, loading, error} = useColorPipeline(overrides);
   const refSheetRef = useRef<ModalHandle>(null);
@@ -898,44 +911,20 @@ const CombinedReview = ({
       // Copy the full-res capture into the deterministic local cache (§2f), then
       // queue those cache files for upload. Only when there's an actual image —
       // a samples-only save (e.g. changing the reference card with no image)
-      // writes the colour fields above but has nothing to cache or upload.
-      // Camera RAW captures supply both a JPEG and a DNG; picked files supply a
-      // JPEG (plus a DNG when one was loaded). Dedup by (siteId, depth) is
-      // handled by the queue — a re-save replaces the previous entry.
+      // writes the colour fields above but has nothing to store. Ensure both
+      // kinds are in the protected tier under the deterministic name (a capture
+      // is already there → a no-op copy; a picked file is copied in). The upload
+      // marker stays unset until the uploader sends it (single-source model).
       const depth = pitProps.depthInterval.depthInterval;
       if (photo) {
         const capture = photo;
         (async () => {
-          const jpegUri = await colorImageCache.put(
-            pitProps.siteId,
-            depth,
-            'jpeg',
-            capture.uri,
-          );
-          const files: SoilImageFile[] = [
-            {kind: 'jpeg', uri: jpegUri, contentType: 'image/jpeg'},
-          ];
+          await putProtectedImage(pitProps.siteId, depth, 'jpeg', capture.uri);
           if (dngUri) {
-            const rawUri = await colorImageCache.put(
-              pitProps.siteId,
-              depth,
-              'raw',
-              dngUri,
-            );
-            files.push({
-              kind: 'raw',
-              uri: rawUri,
-              contentType: 'image/x-adobe-dng',
-            });
+            await putProtectedImage(pitProps.siteId, depth, 'raw', dngUri);
           }
-          await soilImageQueue.enqueue({
-            siteId: pitProps.siteId,
-            siteName,
-            depth,
-            files,
-          });
         })().catch(err =>
-          console.warn('[soilImageQueue] cache/enqueue failed', err),
+          console.warn('[colorImageStore] protect-on-save failed', err),
         );
       }
       // After an image save the host ColorScreen clears the photo session so
@@ -954,7 +943,6 @@ const CombinedReview = ({
     pitProps,
     photo,
     dngUri,
-    siteName,
     measured,
     reference,
     soil,

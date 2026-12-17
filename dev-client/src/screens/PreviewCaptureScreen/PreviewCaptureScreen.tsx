@@ -19,7 +19,6 @@ import {useCallback, useMemo, useRef, useState} from 'react';
 import {Alert, Pressable, StyleSheet, Text, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
-import {Directory, Paths} from 'expo-file-system';
 import {
   ActionCrop,
   ActionResize,
@@ -50,6 +49,7 @@ import {
   QUALITY_GOOD_COLOR,
 } from 'terraso-mobile-client/model/color/quality';
 import {useUseRawWhenAvailable} from 'terraso-mobile-client/model/rawColor/colorCameraPrefs';
+import {putProtectedImage} from 'terraso-mobile-client/model/rawColor/colorImageStore.default';
 import {AppBar} from 'terraso-mobile-client/navigation/components/AppBar';
 import {useNavigation} from 'terraso-mobile-client/navigation/hooks/useNavigation';
 import type {CropResult} from 'terraso-mobile-client/screens/ColorAnalysisScreen/components/ColorCropScreen';
@@ -243,19 +243,6 @@ export const PreviewCaptureScreen = ({
     [forceRaw, useRaw, analyzer],
   );
 
-  // Managed cache for the captured DNG/JPG. OS can evict under pressure, but
-  // the Soil Images queue tolerates that (surfaces failed uploads rather
-  // than silently losing data).
-  const saveDir = useMemo(() => {
-    const d = new Directory(Paths.cache, 'soilColorCaptures');
-    try {
-      d.create({idempotent: true});
-    } catch {
-      // already exists / best effort
-    }
-    return d;
-  }, []);
-
   const onShutter = useCallback(async () => {
     const cam = camRef.current;
     if (!cam || capturing) {
@@ -274,14 +261,14 @@ export const PreviewCaptureScreen = ({
     }
     let saved: {dngUri?: string; jpegUri?: string};
     try {
-      saved = await cap.save({dir: saveDir.uri});
+      // No dir → the capture's in-place tmp files; we copy them into the
+      // protected store below (before dispose deletes the tmp originals).
+      saved = await cap.save();
     } catch (err) {
       Alert.alert('Save failed', String(err));
       cap.dispose();
       setCapturing(false);
       return;
-    } finally {
-      cap.dispose();
     }
     console.log(
       `[rawdbg] preview save: hasRaw=${cap.hasRaw} dngUri=${
@@ -289,12 +276,42 @@ export const PreviewCaptureScreen = ({
       } jpegUri=${saved.jpegUri ?? '(none)'}`,
     );
     if (!saved.jpegUri) {
+      cap.dispose();
       Alert.alert(
         'No JPEG produced',
         'The capture returned no JPEG — downstream colour analysis needs one.',
       );
       setCapturing(false);
       return;
+    }
+
+    // Copy the capture into the protected tier of the image store (§
+    // soil-image-storage-design) under its deterministic name, BEFORE disposing
+    // the tmp originals. The protected copies are what the colour flow uses.
+    const depth = pitProps.depthInterval.depthInterval;
+    let jpegUri: string;
+    let dngUri: string | undefined;
+    try {
+      jpegUri = await putProtectedImage(
+        pitProps.siteId,
+        depth,
+        'jpeg',
+        saved.jpegUri,
+      );
+      if (saved.dngUri) {
+        dngUri = await putProtectedImage(
+          pitProps.siteId,
+          depth,
+          'raw',
+          saved.dngUri,
+        );
+      }
+    } catch (err) {
+      Alert.alert('Save failed', String(err));
+      setCapturing(false);
+      return;
+    } finally {
+      cap.dispose();
     }
 
     // With the guide active, build the two CropResults from the (scaled) ROIs
@@ -304,7 +321,7 @@ export const PreviewCaptureScreen = ({
     if (guideActive) {
       try {
         initialState = await buildInitialCropState(
-          saved.jpegUri,
+          jpegUri,
           cap.width,
           cap.height,
           refRoi,
@@ -327,7 +344,7 @@ export const PreviewCaptureScreen = ({
     const orientedWidth = Math.min(cap.width, cap.height);
     const orientedHeight = Math.max(cap.width, cap.height);
     const photo = {
-      uri: saved.jpegUri,
+      uri: jpegUri,
       width: orientedWidth,
       height: orientedHeight,
     };
@@ -340,14 +357,14 @@ export const PreviewCaptureScreen = ({
       navigation.popTo('SOIL_INPUT_soilColor', {
         ...pitProps,
         photo,
-        dngUri: saved.dngUri,
+        dngUri,
         initialState,
       });
     } else {
       navigation.replace('COLOR_ANALYSIS', {
         photo,
         pitProps,
-        dngUri: saved.dngUri,
+        dngUri,
         initialState,
       });
     }
@@ -359,7 +376,6 @@ export const PreviewCaptureScreen = ({
     pitProps,
     refRoi,
     sampleRoi,
-    saveDir.uri,
   ]);
 
   const onCancel = useCallback(() => navigation.pop(), [navigation]);

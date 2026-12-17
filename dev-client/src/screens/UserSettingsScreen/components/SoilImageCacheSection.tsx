@@ -15,8 +15,9 @@
  * along with this program. If not, see https://www.gnu.org/licenses/.
  */
 
-import {useCallback, useMemo, useState} from 'react';
+import {useCallback, useState} from 'react';
 
+import {ContainedButton} from 'terraso-mobile-client/components/buttons/ContainedButton';
 import {OutlinedButton} from 'terraso-mobile-client/components/buttons/OutlinedButton';
 import {Icon} from 'terraso-mobile-client/components/icons/Icon';
 import {MenuItem} from 'terraso-mobile-client/components/menus/MenuItem';
@@ -27,36 +28,49 @@ import {
   Row,
   Text,
 } from 'terraso-mobile-client/components/NativeBaseAdapters';
-import {pendingCacheNames} from 'terraso-mobile-client/model/rawColor/colorImageCache';
+import {ColorImageDepth} from 'terraso-mobile-client/model/rawColor/colorImageCache';
+import {isImageInUse} from 'terraso-mobile-client/model/rawColor/colorImageInUse';
 import {
-  clearColorImageCache,
-  ColorImageCacheEntry,
-  listColorImageCache,
-} from 'terraso-mobile-client/model/rawColor/colorImageCache.default';
-import {useSoilImageQueue} from 'terraso-mobile-client/model/rawColor/soilImageQueue.default';
+  clearUploadedImages,
+  ColorImageListEntry,
+  colorImageStore,
+  listColorImages,
+} from 'terraso-mobile-client/model/rawColor/colorImageStore.default';
+import {
+  cancelUpload,
+  runSequentialUpload,
+  UploadItem,
+  useIsUploaderRunning,
+} from 'terraso-mobile-client/model/rawColor/soilImageUploader';
+import {updateDepthDependentSoilData} from 'terraso-mobile-client/model/soilData/soilDataSlice';
 import {
   formatDepth,
   formatFileSize,
   kindLabel,
   truncateSite,
 } from 'terraso-mobile-client/screens/UserSettingsScreen/components/soilImageDisplay';
-import {useSelector} from 'terraso-mobile-client/store';
+import {useDispatch, useSelector} from 'terraso-mobile-client/store';
 
 // Settings → Soil Images Cache section. DEV-only (gated at the parent in
-// UserSettingsScreen via RestrictByFlag FF_testing). The cache holds the
-// soil-colour image files kept locally: every file still pending upload PLUS the
-// recently-used uploaded files retained by keep-last-N. This lists all of them
-// (site · depth · type/size) with an uploaded/pending indicator. "Clear cache"
-// removes only already-uploaded files — files still pending in the upload queue
-// are protected so the sole copy of an un-uploaded capture is never lost. Strings
-// are literal (dev-only, not translated).
+// UserSettingsScreen via RestrictByFlag FF_testing). Single list of every stored
+// soil-colour image file across both tiers — protected (un-uploaded / in-use) and
+// evictable (uploaded, OS-reclaimable) — with site · depth · type/size and an
+// uploaded/pending indicator (from the depth record's upload markers). Upload
+// sends the pending (marker-unset) files to S3; Clear removes only the evictable
+// (uploaded) files. Strings are literal (dev-only, not translated).
+
+const markerUploaded = (
+  entry: ColorImageListEntry,
+  jpegUploaded: boolean,
+  rawUploaded: boolean,
+): boolean => (entry.kind === 'raw' ? rawUploaded : jpegUploaded);
 
 const CacheRow = ({
   entry,
   siteName,
   uploaded,
 }: {
-  entry: ColorImageCacheEntry;
+  entry: ColorImageListEntry;
   siteName: string;
   uploaded: boolean;
 }) => (
@@ -76,28 +90,95 @@ const CacheRow = ({
 );
 
 export const SoilImageCacheSection = () => {
-  // Pending (not-yet-uploaded) files are those the upload queue still owns;
-  // subscribing re-renders the list when a capture is queued or an upload lands.
-  const queue = useSoilImageQueue();
+  const dispatch = useDispatch();
   const sites = useSelector(state => state.site.sites);
-  // Force a re-render (re-scan) after "Clear" — the cache is index-free, so a
-  // local file deletion has nothing else to react to.
+  const soilData = useSelector(state => state.soilData.soilData);
+  const uploading = useIsUploaderRunning();
+  // Re-render (re-scan the store) after Upload / Clear completes.
   const [, forceRescan] = useState(0);
+  const rescan = useCallback(() => forceRescan(n => n + 1), []);
 
-  // Fresh directory scan each render. The component re-renders on queue changes
-  // (capture/upload) and after Clear, so the listing stays current; the scan is
-  // cheap for the handful of files this dev-only cache holds.
-  const entries = listColorImageCache();
-  const pending = useMemo(() => pendingCacheNames(queue), [queue]);
+  // Per-identity upload markers, from the depth record.
+  const uploadedKinds = useCallback(
+    (siteId: string, depth: ColorImageDepth) => {
+      const dd = soilData[siteId]?.depthDependentData?.find(
+        d =>
+          d.depthInterval.start === depth.start &&
+          d.depthInterval.end === depth.end,
+      );
+      return {
+        jpeg: dd?.colorImageJpegUploaded != null,
+        raw: dd?.colorImageRawUploaded != null,
+      };
+    },
+    [soilData],
+  );
+
+  // Fresh scan each render (the component re-renders on soilData changes +
+  // uploader flips + after Clear). Cheap for the handful of files here.
+  const entries = listColorImages();
 
   const onClear = useCallback(() => {
-    clearColorImageCache()
+    clearUploadedImages()
       .catch(() => 0)
-      .finally(() => forceRescan(n => n + 1));
-  }, []);
+      .finally(rescan);
+  }, [rescan]);
 
-  // Own the section heading so it can carry the live total size, e.g.
-  // "Soil Images Cache (42MB)" (the parent renders the other dev headings).
+  const onUploadOrCancel = useCallback(() => {
+    if (uploading) {
+      cancelUpload();
+      return;
+    }
+    // Group the pending (marker-unset) files by identity into upload items.
+    const byKey = new Map<string, UploadItem>();
+    for (const e of listColorImages()) {
+      const marks = uploadedKinds(e.siteId, e.depth);
+      if (markerUploaded(e, marks.jpeg, marks.raw)) {
+        continue; // already uploaded
+      }
+      const uri = colorImageStore.getLocalImage(e.siteId, e.depth, e.kind);
+      if (!uri) {
+        continue;
+      }
+      const key = `${e.siteId}#${e.depth.start}#${e.depth.end}`;
+      const item =
+        byKey.get(key) ??
+        ({siteId: e.siteId, depth: e.depth, files: []} as UploadItem);
+      item.files.push({
+        kind: e.kind,
+        uri,
+        contentType: e.kind === 'raw' ? 'image/x-adobe-dng' : 'image/jpeg',
+      });
+      byKey.set(key, item);
+    }
+    const items = [...byKey.values()];
+    runSequentialUpload(items, {
+      onUploaded: item => {
+        const uploadedAt = new Date().toISOString();
+        dispatch(
+          updateDepthDependentSoilData({
+            siteId: item.siteId,
+            depthInterval: {start: item.depth.start, end: item.depth.end},
+            ...(item.files.some(f => f.kind === 'jpeg')
+              ? {colorImageJpegUploaded: uploadedAt}
+              : {}),
+            ...(item.files.some(f => f.kind === 'raw')
+              ? {colorImageRawUploaded: uploadedAt}
+              : {}),
+          }),
+        );
+        // Release the bytes to the evictable tier unless a screen holds them.
+        if (!isImageInUse(item.siteId, item.depth)) {
+          for (const f of item.files) {
+            colorImageStore.demote(item.siteId, item.depth, f.kind);
+          }
+        }
+      },
+    })
+      .catch(err => console.warn('[soilImageUploader] drain failed', err))
+      .finally(rescan);
+  }, [uploading, uploadedKinds, dispatch, rescan]);
+
   const totalBytes = entries.reduce((sum, e) => sum + e.size, 0);
   const heading = (
     <Box pt="md" pl="xs">
@@ -124,17 +205,24 @@ export const SoilImageCacheSection = () => {
     <Box>
       {heading}
       <MenuList>
-        {entries.map(e => (
-          <CacheRow
-            key={e.name}
-            entry={e}
-            siteName={sites[e.siteId]?.name ?? e.siteId}
-            uploaded={!pending.has(e.name)}
-          />
-        ))}
+        {entries.map(e => {
+          const marks = uploadedKinds(e.siteId, e.depth);
+          return (
+            <CacheRow
+              key={e.name}
+              entry={e}
+              siteName={sites[e.siteId]?.name ?? e.siteId}
+              uploaded={markerUploaded(e, marks.jpeg, marks.raw)}
+            />
+          );
+        })}
       </MenuList>
-      <Row pl="md" pr="md" pt="sm">
+      <Row space="sm" pl="md" pr="md" pt="sm">
         <OutlinedButton label="Clear cache (uploaded only)" onPress={onClear} />
+        <ContainedButton
+          label={uploading ? 'Cancel' : 'Upload'}
+          onPress={onUploadOrCancel}
+        />
       </Row>
     </Box>
   );
