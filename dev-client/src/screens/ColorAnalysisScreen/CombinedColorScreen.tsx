@@ -77,6 +77,7 @@ import {regionFullResCropBase64} from 'terraso-mobile-client/model/color/regionM
 import {MunsellColor} from 'terraso-mobile-client/model/color/types';
 import {
   deleteColorImage,
+  fileSizeBytes,
   putProtectedImage,
 } from 'terraso-mobile-client/model/rawColor/colorImageStore.default';
 import {useSelectedReference} from 'terraso-mobile-client/model/rawColor/referenceColorSelection';
@@ -273,6 +274,9 @@ export type CombinedColorProps = {
   // mask preview itself uses the automatic selection, not these — see
   // maskedCropBase64 for why content-addressed reconstruction is unreliable.)
   initialExcluded?: {reference?: LinearRgb[]; soil?: LinearRgb[]};
+  // True when the image is NEW this session (fresh camera capture / pick) rather
+  // than re-opened — its bytes aren't on S3, so Save resets the upload markers.
+  freshPhoto?: boolean;
   // An already-saved colour for this depth. When present (and no image has been
   // picked yet), the screen shows a results view instead of the entry buttons —
   // the full image / ROIs aren't persisted, so those stay unavailable.
@@ -311,6 +315,7 @@ export const CombinedColorScreen = ({
   initialState,
   initialSamples,
   initialExcluded,
+  freshPhoto,
   existingColor,
   onEnterValues,
   onSaved,
@@ -688,6 +693,7 @@ export const CombinedColorScreen = ({
         soil={soil}
         overrides={overrides}
         excluded={excluded}
+        freshPhoto={freshPhoto}
         pitProps={pitProps}
         title={t('colorCamera.combined.title')}
         selectButton={selectButton}
@@ -722,6 +728,7 @@ type ReviewProps = {
   soil: CropResult;
   overrides: Overrides;
   excluded: Excluded;
+  freshPhoto?: boolean;
   pitProps: SoilPitInputScreenProps;
   title: string;
   selectButton: React.ReactNode;
@@ -744,6 +751,7 @@ const CombinedReview = ({
   soil,
   overrides,
   excluded,
+  freshPhoto,
   pitProps,
   title,
   selectButton,
@@ -900,6 +908,14 @@ const CombinedReview = ({
           colorExcludedBucketsRef: excluded.reference ?? null,
           colorExcludedBucketsSoil: excluded.soil ?? null,
           colorReferenceCardId: selectedRef?.id ?? null,
+          // A freshly captured/picked image is new bytes not yet on S3 — reset
+          // the upload markers so the single-source model sees it as pending (and
+          // the uploader re-sends it), overwriting any stale "uploaded" markers
+          // left by a prior image at this (site, depth). A re-opened image keeps
+          // its markers (it already matches S3).
+          ...(photo && freshPhoto
+            ? {colorImageJpegUploaded: null, colorImageRawUploaded: null}
+            : {}),
         }),
       );
       trackSoilObservation({
@@ -919,9 +935,26 @@ const CombinedReview = ({
       if (photo) {
         const capture = photo;
         (async () => {
-          await putProtectedImage(pitProps.siteId, depth, 'jpeg', capture.uri);
+          const j = await putProtectedImage(
+            pitProps.siteId,
+            depth,
+            'jpeg',
+            capture.uri,
+          );
+          console.log(
+            `[rawdbg] save protect jpeg=${j} size=${fileSizeBytes(j)} ` +
+              `(src=${capture.uri} size=${fileSizeBytes(capture.uri)})`,
+          );
           if (dngUri) {
-            await putProtectedImage(pitProps.siteId, depth, 'raw', dngUri);
+            const r = await putProtectedImage(
+              pitProps.siteId,
+              depth,
+              'raw',
+              dngUri,
+            );
+            console.log(
+              `[rawdbg] save protect raw=${r} size=${fileSizeBytes(r)}`,
+            );
           }
         })().catch(err =>
           console.warn('[colorImageStore] protect-on-save failed', err),
@@ -948,6 +981,7 @@ const CombinedReview = ({
     soil,
     excluded,
     selectedRef,
+    freshPhoto,
     onSaved,
   ]);
 

@@ -94,9 +94,14 @@ export const ColorScreen = (allProps: ColorScreenProps) => {
   );
 
   const onPickImage = useCallback(
-    (p: Photo, d?: string) => setPicked({photo: p, dngUri: d}),
+    (p: Photo, d?: string) => setPicked({photo: p, dngUri: d, fresh: true}),
     [],
   );
+
+  // A NEW image this session — a camera round-trip (route photo) or a fresh
+  // pick. NOT a re-opened/downloaded image (those match S3). Drives whether Save
+  // resets the upload markers (fresh bytes aren't on S3 yet).
+  const freshPhoto = !!photo || !!picked?.fresh;
 
   // Re-open an existing session (full local image, or samples-only) straight in
   // the review, without the source picker.
@@ -159,6 +164,7 @@ export const ColorScreen = (allProps: ColorScreenProps) => {
               initialState={activeInitialState}
               initialSamples={activeSamples}
               initialExcluded={activeExcluded}
+              freshPhoto={freshPhoto}
               existingColor={imageColor}
               loadable={activeLoadable}
               onLoad={onLoad}

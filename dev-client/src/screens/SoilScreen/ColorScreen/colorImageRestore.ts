@@ -74,6 +74,10 @@ export type RestoredImageSession = {
   // local (or has been downloaded via Load).
   photo?: Photo;
   dngUri?: string;
+  // True for a NEW image this session (fresh gallery/file pick). Distinguishes a
+  // freshly-picked image (whose bytes aren't on S3 yet → upload markers must be
+  // reset on save) from a re-opened/downloaded one (which matches S3).
+  fresh?: boolean;
   initialState?: ColorAnalysisContextState;
   // Stored per-region samples, so the pipeline skips re-measuring on reopen and
   // the result is shown even with no image.

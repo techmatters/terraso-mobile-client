@@ -209,7 +209,7 @@ export const SoilImageCacheSection = () => {
           const marks = uploadedKinds(e.siteId, e.depth);
           return (
             <CacheRow
-              key={e.name}
+              key={`${e.tier}:${e.name}`}
               entry={e}
               siteName={sites[e.siteId]?.name ?? e.siteId}
               uploaded={markerUploaded(e, marks.jpeg, marks.raw)}

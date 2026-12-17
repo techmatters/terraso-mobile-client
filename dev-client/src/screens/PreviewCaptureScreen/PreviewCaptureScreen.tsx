@@ -49,7 +49,10 @@ import {
   QUALITY_GOOD_COLOR,
 } from 'terraso-mobile-client/model/color/quality';
 import {useUseRawWhenAvailable} from 'terraso-mobile-client/model/rawColor/colorCameraPrefs';
-import {putProtectedImage} from 'terraso-mobile-client/model/rawColor/colorImageStore.default';
+import {
+  fileSizeBytes,
+  putProtectedImage,
+} from 'terraso-mobile-client/model/rawColor/colorImageStore.default';
 import {AppBar} from 'terraso-mobile-client/navigation/components/AppBar';
 import {useNavigation} from 'terraso-mobile-client/navigation/hooks/useNavigation';
 import type {CropResult} from 'terraso-mobile-client/screens/ColorAnalysisScreen/components/ColorCropScreen';
@@ -298,12 +301,20 @@ export const PreviewCaptureScreen = ({
         'jpeg',
         saved.jpegUri,
       );
+      console.log(
+        `[rawdbg] protect jpeg=${jpegUri} size=${fileSizeBytes(jpegUri)} ` +
+          `(tmp ${saved.jpegUri} size=${fileSizeBytes(saved.jpegUri)})`,
+      );
       if (saved.dngUri) {
         dngUri = await putProtectedImage(
           pitProps.siteId,
           depth,
           'raw',
           saved.dngUri,
+        );
+        console.log(
+          `[rawdbg] protect raw=${dngUri} size=${fileSizeBytes(dngUri)} ` +
+            `(tmp ${saved.dngUri} size=${fileSizeBytes(saved.dngUri)})`,
         );
       }
     } catch (err) {
