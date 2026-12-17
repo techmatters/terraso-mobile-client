@@ -283,6 +283,11 @@ export const PreviewCaptureScreen = ({
     } finally {
       cap.dispose();
     }
+    console.log(
+      `[rawdbg] preview save: hasRaw=${cap.hasRaw} dngUri=${
+        saved.dngUri ?? '(none)'
+      } jpegUri=${saved.jpegUri ?? '(none)'}`,
+    );
     if (!saved.jpegUri) {
       Alert.alert(
         'No JPEG produced',

@@ -801,6 +801,11 @@ const IosRawColorEngine = forwardRef<RawColorCameraHandle, RawColorCameraProps>(
                 await sleep(IOS_CAPTURE_SETTLE_MS); // let the format settle
 
                 const photo = await photoOutput.capturePhoto({}, {});
+                console.log(
+                  `[rawdbg] iOS capture: isRawPhoto=${photo.isRawPhoto} ` +
+                    `effectiveWantsRaw=${effectiveWantsRaw} wantJpeg=${wantJpeg} ` +
+                    `${photo.width}x${photo.height} attempt=${attempt}`,
+                );
                 if (!photo.isRawPhoto) {
                   // The native layer degraded the DNG request to a processed
                   // JPEG because this device exposes no RAW pixel formats (our
@@ -837,6 +842,10 @@ const IosRawColorEngine = forwardRef<RawColorCameraHandle, RawColorCameraProps>(
                     onErrorRef.current?.(err as Error);
                   }
                 }
+                console.log(
+                  `[rawdbg] iOS RAW capture ok: rawUri=${rawUri} ` +
+                    `jpegUri=${jpegUri ?? '(none)'}`,
+                );
                 // Sensor read out + files on disk → safe to move.
                 opts?.onCaptured?.();
                 return makeCapture(
