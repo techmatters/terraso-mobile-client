@@ -20,22 +20,32 @@ index e9490e1..85d7770 100644
        return AVCapturePhotoSettings(rawPixelFormatType: rawFormat)
      case .native:
 diff --git a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPhotoOutput.swift b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPhotoOutput.swift
-index f5b5c36..4bc75a0 100644
+index f5b5c36..6269e57 100644
 --- a/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPhotoOutput.swift	
 +++ b/node_modules/react-native-vision-camera/ios/Hybrid Objects/Outputs/HybridCameraPhotoOutput.swift	
-@@ -97,6 +97,15 @@ final class HybridCameraPhotoOutput: HybridCameraPhotoOutputSpec, NativeCameraOu
+@@ -97,6 +97,25 @@ final class HybridCameraPhotoOutput: HybridCameraPhotoOutputSpec, NativeCameraOu
          }
        }
      }
 +
-+    // terraso-mobile-client patch: deliberately DO NOT enable Apple ProRAW.
-+    // We want a plain single-shot Bayer RAW (CFA mosaic) for colorimetry —
-+    // ProRAW bakes in Apple's multi-frame computational fusion (Smart HDR /
-+    // Deep Fusion), which introduces scene-dependent colour/tone variability
-+    // that's bad for repeatable measurement. With ProRAW disabled,
-+    // availableRawPhotoPixelFormatTypes lists the Bayer formats and
-+    // bestRawPixelFormat returns one; our dng-decoder reads the CFA plane and
-+    // demosaics it. (See AV+CapturePhotoSettings.bestRawPixelFormat.)
++    // terraso-mobile-client patch: enable Apple ProRAW at configure time when
++    // the active format supports it. isAppleProRAWSupported is false before the
++    // session has an active input+format, so the init-time enablement is a
++    // no-op and no RAW formats populate availableRawPhotoPixelFormatTypes; re-set
++    // it here once the active format is known, which is also what POPULATES the
++    // available RAW formats on modern iPhones. NOTE: these devices vend RAW
++    // ONLY via ProRAW — with ProRAW off, availableRawPhotoPixelFormatTypes is
++    // empty and capture degrades to JPEG. (We'd prefer plain Bayer for
++    // colorimetry, but it isn't offered on the active format of current
++    // iPhones.) ProRAW DNGs embed a CFA sub-IFD, which our dng-decoder prefers
++    // and demosaics, so we still read mosaic-level data. bestRawPixelFormat
++    // prefers the ProRAW format when enabled.
++    if options.containerFormat == .dng
++      && output.isAppleProRAWSupported
++      && !output.isAppleProRAWEnabled {
++      output.isAppleProRAWEnabled = true
++      try? prepareDefaultPhotoSettings()
++    }
    }
  
    private func prepareDefaultPhotoSettings() throws {
