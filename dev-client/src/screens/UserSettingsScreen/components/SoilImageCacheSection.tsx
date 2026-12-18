@@ -179,13 +179,29 @@ export const SoilImageCacheSection = () => {
       .finally(rescan);
   }, [uploading, uploadedKinds, dispatch, rescan]);
 
+  // "must keep" = the protected tier (un-uploaded / in-use — Clear can't remove
+  // it); "total" = both tiers. Shown as mustKeep/total, e.g. "23MB/75MB".
+  const mustKeepBytes = entries
+    .filter(e => e.tier === 'protected')
+    .reduce((sum, e) => sum + e.size, 0);
   const totalBytes = entries.reduce((sum, e) => sum + e.size, 0);
   const heading = (
     <Box pt="md" pl="xs">
       <Heading variant="h6">
-        {`Soil Images Cache (${formatFileSize(totalBytes)})`}
+        {`Soil Images Cache (${formatFileSize(mustKeepBytes)}/${formatFileSize(
+          totalBytes,
+        )})`}
       </Heading>
     </Box>
+  );
+  const actions = (
+    <Row space="sm" pl="md" pr="md" pt="sm">
+      <OutlinedButton label="Clear cache (uploaded only)" onPress={onClear} />
+      <ContainedButton
+        label={uploading ? 'Cancel' : 'Upload'}
+        onPress={onUploadOrCancel}
+      />
+    </Row>
   );
 
   if (entries.length === 0) {
@@ -204,6 +220,7 @@ export const SoilImageCacheSection = () => {
   return (
     <Box>
       {heading}
+      {actions}
       <MenuList>
         {entries.map(e => {
           const marks = uploadedKinds(e.siteId, e.depth);
@@ -217,13 +234,6 @@ export const SoilImageCacheSection = () => {
           );
         })}
       </MenuList>
-      <Row space="sm" pl="md" pr="md" pt="sm">
-        <OutlinedButton label="Clear cache (uploaded only)" onPress={onClear} />
-        <ContainedButton
-          label={uploading ? 'Cancel' : 'Upload'}
-          onPress={onUploadOrCancel}
-        />
-      </Row>
     </Box>
   );
 };
