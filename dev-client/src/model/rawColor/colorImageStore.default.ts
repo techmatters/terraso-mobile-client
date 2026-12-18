@@ -18,6 +18,8 @@
 import {Directory, File, Paths} from 'expo-file-system';
 import {downloadAsync} from 'expo-file-system/legacy';
 
+import {DngDecoderHybrid} from 'dng-decoder';
+
 import {requestSoilImageDownloadUrl} from 'terraso-client-shared/soilId/soilImageService';
 
 import {
@@ -41,9 +43,12 @@ import {
 //   - EVICTABLE → Paths.cache (the OS may reclaim under disk pressure),
 //     keep-last-N bounded.
 //
-// NOTE: iCloud-backup exclusion of the protected tier (design decision) needs a
-// native NSURLIsExcludedFromBackupKey call that expo-file-system doesn't expose;
-// tracked as a follow-up. Functionally the key property (never OS-purged) holds.
+// The PROTECTED tier is kept out of iCloud/Finder backups via the native
+// NSURLIsExcludedFromBackupKey flag (DngDecoderHybrid.setExcludedFromBackup) —
+// otherwise a field user with many un-uploaded captures would silently back the
+// whole dir up to iCloud. The EVICTABLE tier is in Caches, already excluded by
+// the OS. (Android: no runtime equivalent; handled by Auto Backup rules in the
+// withColorBackupExclusion config plugin — the native call is a no-op there.)
 
 /** Subdir name used under BOTH tier roots. */
 const SUBDIR = 'color-images';
@@ -51,11 +56,29 @@ const SUBDIR = 'color-images';
 /** keep-last-N for the evictable tier (uploaded, re-downloadable images). */
 const EVICTABLE_KEEP_LAST_N = 50;
 
-const makeCacheFs = (dir: Directory): ColorImageCacheFs => ({
+/** Best-effort iCloud/Finder backup exclusion for a directory (no-op off iOS /
+ *  when the native module is unavailable, e.g. unit tests). Idempotent. */
+const excludeFromBackup = (uri: string): void => {
+  try {
+    DngDecoderHybrid.setExcludedFromBackup(uri);
+  } catch {
+    // native module not present (tests) — best effort
+  }
+};
+
+const makeCacheFs = (
+  dir: Directory,
+  opts?: {excludeFromBackup?: boolean},
+): ColorImageCacheFs => ({
   dirUri: dir.uri.endsWith('/') ? dir.uri : `${dir.uri}/`,
   ensureDir: () => {
     if (!dir.exists) {
       dir.create({intermediates: true, idempotent: true});
+    }
+    // Re-apply each time (idempotent): flags a freshly-created dir, and migrates
+    // an existing dir created by an older build without the flag.
+    if (opts?.excludeFromBackup) {
+      excludeFromBackup(dir.uri);
     }
   },
   exists: uri => new File(uri).exists,
@@ -87,10 +110,20 @@ const evictableFs = makeCacheFs(evictableDir);
 
 export const colorImageStore = createColorImageStore(
   // Protected tier is never keep-last-N evicted (the store never calls its
-  // evict); a large N is a safety floor if it ever were.
-  createColorImageCache(makeCacheFs(protectedDir), Number.MAX_SAFE_INTEGER),
+  // evict); a large N is a safety floor if it ever were. Excluded from backup.
+  createColorImageCache(
+    makeCacheFs(protectedDir, {excludeFromBackup: true}),
+    Number.MAX_SAFE_INTEGER,
+  ),
   createColorImageCache(evictableFs, EVICTABLE_KEEP_LAST_N),
 );
+
+// Flag an already-existing protected dir at startup, so installs upgrading from a
+// build without the exclusion get migrated before the first capture (ensureDir
+// otherwise only runs on the next put).
+if (protectedDir.exists) {
+  excludeFromBackup(protectedDir.uri);
+}
 
 /** Copy a freshly-captured (or picked/downloaded) source file into the protected
  *  tier under the deterministic name. Returns the protected uri. */

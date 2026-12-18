@@ -285,4 +285,16 @@ open class HybridDngDecoderSpec_cxx {
       return bridge.create_Result_std__string_(__exceptionPtr)
     }
   }
+  
+  @inline(__always)
+  public final func setExcludedFromBackup(path: std.string) -> bridge.Result_bool_ {
+    do {
+      let __result = try self.__implementation.setExcludedFromBackup(path: String(path))
+      let __resultCpp = __result
+      return bridge.create_Result_bool_(__resultCpp)
+    } catch (let __error) {
+      let __exceptionPtr = __error.toCpp()
+      return bridge.create_Result_bool_(__exceptionPtr)
+    }
+  }
 }

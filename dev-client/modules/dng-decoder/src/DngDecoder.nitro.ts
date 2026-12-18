@@ -186,4 +186,16 @@ export interface DngDecoder
    * Returns the sibling JPEG's file path. iOS-only; Android throws.
    */
   extractDngPreviewJpeg(dngPath: string): string;
+
+  /**
+   * Set (iOS) the `NSURLIsExcludedFromBackupKey` flag on a file or directory so
+   * iCloud / Finder backups skip it and its contents. Used to keep the soil-image
+   * store's PROTECTED tier (un-uploaded / in-use captures, which can grow large
+   * in the field) out of the user's iCloud backup while remaining safe from OS
+   * purge. Setting it on a directory excludes the whole subtree, including files
+   * added later. Returns whether the flag was applied. Android: no-op returning
+   * true (Auto Backup exclusion is declarative — handled by backup-rules XML at
+   * build time, not a runtime per-file API).
+   */
+  setExcludedFromBackup(path: string): boolean;
 }

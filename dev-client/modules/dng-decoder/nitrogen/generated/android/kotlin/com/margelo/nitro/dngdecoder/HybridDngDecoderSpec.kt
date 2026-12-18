@@ -71,6 +71,10 @@ abstract class HybridDngDecoderSpec: HybridObject() {
   @DoNotStrip
   @Keep
   abstract fun extractDngPreviewJpeg(dngPath: String): String
+  
+  @DoNotStrip
+  @Keep
+  abstract fun setExcludedFromBackup(path: String): Boolean
 
   // Default implementation of `HybridObject.toString()`
   override fun toString(): String {

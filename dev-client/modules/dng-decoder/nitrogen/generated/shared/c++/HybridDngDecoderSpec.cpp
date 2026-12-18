@@ -25,6 +25,7 @@ namespace margelo::nitro::dngdecoder {
       prototype.registerHybridMethod("decodePhotoRois", &HybridDngDecoderSpec::decodePhotoRois);
       prototype.registerHybridMethod("decodePhotoRoiHistogram", &HybridDngDecoderSpec::decodePhotoRoiHistogram);
       prototype.registerHybridMethod("extractDngPreviewJpeg", &HybridDngDecoderSpec::extractDngPreviewJpeg);
+      prototype.registerHybridMethod("setExcludedFromBackup", &HybridDngDecoderSpec::setExcludedFromBackup);
     });
   }
 

@@ -83,6 +83,7 @@ namespace margelo::nitro::dngdecoder {
       virtual std::vector<LinearRgb> decodePhotoRois(const std::string& imagePath, const std::vector<Roi>& rois) = 0;
       virtual std::vector<HistogramBucket> decodePhotoRoiHistogram(const std::string& imagePath, const Roi& roi, double paletteSize) = 0;
       virtual std::string extractDngPreviewJpeg(const std::string& dngPath) = 0;
+      virtual bool setExcludedFromBackup(const std::string& path) = 0;
 
     protected:
       // Hybrid Setup

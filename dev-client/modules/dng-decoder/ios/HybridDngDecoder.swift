@@ -935,4 +935,22 @@ class HybridDngDecoder: HybridDngDecoderSpec {
       sizeBytes, dstPath)
     return dstPath
   }
+
+  // Flag a file/directory so iCloud + Finder backups skip it and its subtree
+  // (NSURLIsExcludedFromBackupKey). Used for the soil-image PROTECTED tier so
+  // un-uploaded field captures don't bloat the user's backup. Idempotent;
+  // re-settable after the directory is recreated.
+  func setExcludedFromBackup(path: String) throws -> Bool {
+    var url = URL(fileURLWithPath: stripFileScheme(path))
+    var values = URLResourceValues()
+    values.isExcludedFromBackup = true
+    do {
+      try url.setResourceValues(values)
+      return true
+    } catch {
+      NSLog("DngDecoder: setExcludedFromBackup failed for %@: %@",
+        path, error.localizedDescription)
+      return false
+    }
+  }
 }

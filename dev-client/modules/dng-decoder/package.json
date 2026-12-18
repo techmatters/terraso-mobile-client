@@ -15,7 +15,7 @@
     "DngDecoder.podspec"
   ],
   "scripts": {
-    "codegen": "nitrogen --path . --logLevel=info"
+    "codegen": "nitrogen . --log-level=info"
   },
   "keywords": [
     "react-native",

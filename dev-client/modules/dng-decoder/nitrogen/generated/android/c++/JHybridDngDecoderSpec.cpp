@@ -205,5 +205,10 @@ namespace margelo::nitro::dngdecoder {
     auto __result = method(_javaPart, jni::make_jstring(dngPath));
     return __result->toStdString();
   }
+  bool JHybridDngDecoderSpec::setExcludedFromBackup(const std::string& path) {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<jboolean(jni::alias_ref<jni::JString> /* path */)>("setExcludedFromBackup");
+    auto __result = method(_javaPart, jni::make_jstring(path));
+    return static_cast<bool>(__result);
+  }
 
 } // namespace margelo::nitro::dngdecoder

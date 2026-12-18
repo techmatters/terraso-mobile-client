@@ -24,6 +24,7 @@ public protocol HybridDngDecoderSpec_protocol: HybridObject {
   func decodePhotoRois(imagePath: String, rois: [Roi]) throws -> [LinearRgb]
   func decodePhotoRoiHistogram(imagePath: String, roi: Roi, paletteSize: Double) throws -> [HistogramBucket]
   func extractDngPreviewJpeg(dngPath: String) throws -> String
+  func setExcludedFromBackup(path: String) throws -> Bool
 }
 
 public extension HybridDngDecoderSpec_protocol {

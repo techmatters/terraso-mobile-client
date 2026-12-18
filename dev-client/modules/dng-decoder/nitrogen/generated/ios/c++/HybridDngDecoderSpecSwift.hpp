@@ -182,6 +182,14 @@ namespace margelo::nitro::dngdecoder {
       auto __value = std::move(__result.value());
       return __value;
     }
+    inline bool setExcludedFromBackup(const std::string& path) override {
+      auto __result = _swiftPart.setExcludedFromBackup(path);
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+      auto __value = std::move(__result.value());
+      return __value;
+    }
 
   private:
     DngDecoder::HybridDngDecoderSpec_cxx _swiftPart;

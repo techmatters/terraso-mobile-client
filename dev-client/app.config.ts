@@ -22,6 +22,7 @@ import * as path from 'path';
 
 import {ExpoConfig} from 'expo/config';
 import {
+  withAndroidManifest,
   withAppBuildGradle,
   withDangerousMod,
   withGradleProperties,
@@ -201,6 +202,64 @@ const withPostHogSwiftInterfaceFix = (modConfig: ExpoConfig): ExpoConfig =>
     },
   ]);
 
+// Exclude the soil-image PROTECTED tier (filesDir/color-images) from Android
+// Auto Backup + device-transfer — the Android mirror of the iOS
+// NSURLIsExcludedFromBackupKey flag (see colorImageStore.default.ts). A field
+// user with many un-uploaded captures shouldn't have the whole dir backed up to
+// Google Drive. Android has no runtime per-file backup API, so this is declared
+// via res/xml rules pointed at from <application>. MERGE CAVEAT: no other plugin
+// sets fullBackupContent/dataExtractionRules in this app today; if one is added,
+// merge the <exclude> into the existing rules rather than overwriting.
+const COLOR_BACKUP_RULES_XML = `<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <exclude domain="file" path="color-images" />
+</full-backup-content>
+`;
+const COLOR_DATA_EXTRACTION_RULES_XML = `<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="color-images" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="color-images" />
+    </device-transfer>
+</data-extraction-rules>
+`;
+const withColorBackupExclusion = (modConfig: ExpoConfig): ExpoConfig => {
+  const withManifest = withAndroidManifest(modConfig, config => {
+    const app = config.modResults.manifest.application?.[0];
+    if (app) {
+      // fullBackupContent → Android ≤11; dataExtractionRules → Android 12+.
+      app.$['android:fullBackupContent'] = '@xml/color_backup_rules';
+      app.$['android:dataExtractionRules'] = '@xml/color_data_extraction_rules';
+    }
+    return config;
+  });
+  return withDangerousMod(withManifest, [
+    'android',
+    async config => {
+      const xmlDir = path.join(
+        config.modRequest.platformProjectRoot,
+        'app',
+        'src',
+        'main',
+        'res',
+        'xml',
+      );
+      await fs.promises.mkdir(xmlDir, {recursive: true});
+      await fs.promises.writeFile(
+        path.join(xmlDir, 'color_backup_rules.xml'),
+        COLOR_BACKUP_RULES_XML,
+      );
+      await fs.promises.writeFile(
+        path.join(xmlDir, 'color_data_extraction_rules.xml'),
+        COLOR_DATA_EXTRACTION_RULES_XML,
+      );
+      return config;
+    },
+  ]);
+};
+
 const defaultConfig: ExpoConfig = {
   name: 'LandPKS Soil ID',
   slug: 'landpks',
@@ -316,6 +375,7 @@ const defaultConfig: ExpoConfig = {
     ],
     [withGradleHeap as any],
     [withPostHogSwiftInterfaceFix as any],
+    [withColorBackupExclusion as any],
     [
       'expo-build-properties',
       {

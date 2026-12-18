@@ -258,6 +258,13 @@ class HybridDngDecoder : HybridDngDecoderSpec() {
         )
     }
 
+    // No-op on Android. iCloud's NSURLIsExcludedFromBackupKey has no Android
+    // equivalent; excluding a dir from Auto Backup is declarative (backup-rules
+    // XML wired at build time via the withColorBackupExclusion config plugin),
+    // not a runtime per-file call. Returns true so the shared JS call is a safe
+    // no-op here.
+    override fun setExcludedFromBackup(path: String): Boolean = true
+
     override fun decodeDngRois(dngPath: String, rois: Array<Roi>): Array<LinearRgb> {
         val flat = IntArray(rois.size * 4)
         for (i in rois.indices) {
