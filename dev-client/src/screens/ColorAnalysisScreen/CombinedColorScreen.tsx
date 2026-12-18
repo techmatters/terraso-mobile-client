@@ -278,10 +278,6 @@ export type CombinedColorProps = {
   // True when the image is NEW this session (fresh camera capture / pick) rather
   // than re-opened — its bytes aren't on S3, so Save resets the upload markers.
   freshPhoto?: boolean;
-  // True when the photo is a camera round-trip (its uri is a temp file we own,
-  // committed to the store only on Save). Lets discard delete the temp without
-  // touching the previously-saved image, and lets Save clean it up after commit.
-  cameraCapture?: boolean;
   // An already-saved colour for this depth. When present (and no image has been
   // picked yet), the screen shows a results view instead of the entry buttons —
   // the full image / ROIs aren't persisted, so those stay unavailable.
@@ -321,7 +317,6 @@ export const CombinedColorScreen = ({
   initialSamples,
   initialExcluded,
   freshPhoto,
-  cameraCapture,
   existingColor,
   onEnterValues,
   onSaved,
@@ -485,12 +480,12 @@ export const CombinedColorScreen = ({
         setMode('review');
       } else if (onCancel) {
         e.preventDefault();
-        // Discard: a camera capture lives only in its (uncommitted) temp files
-        // until Save, so delete those and leave the previously-saved image +
-        // metadata at this (site,depth) untouched. (Picks keep the user's
-        // original; re-opened/saved images are never written until Save, so
-        // there's nothing to undo.)
-        if (cameraCapture && photo) {
+        // Discard: a fresh image (camera capture or pick) lives only in an
+        // app-cache copy we own, uncommitted until Save — delete it and leave the
+        // previously-saved image + metadata at this (site,depth) untouched. (A
+        // re-opened image is freshPhoto=false; its source IS the committed store
+        // file, so we never delete it.)
+        if (freshPhoto && photo) {
           deleteFileSafe(photo.uri);
           deleteFileSafe(dngUri);
         }
@@ -498,16 +493,7 @@ export const CombinedColorScreen = ({
       }
     });
     return unsub;
-  }, [
-    navigation,
-    mode,
-    reference,
-    soil,
-    onCancel,
-    photo,
-    dngUri,
-    cameraCapture,
-  ]);
+  }, [navigation, mode, reference, soil, onCancel, photo, dngUri, freshPhoto]);
 
   const onSwap = useCallback(() => {
     setReference(soil);
@@ -703,7 +689,6 @@ export const CombinedColorScreen = ({
         overrides={overrides}
         excluded={excluded}
         freshPhoto={freshPhoto}
-        cameraCapture={cameraCapture}
         pitProps={pitProps}
         title={t('colorCamera.combined.title')}
         selectButton={selectButton}
@@ -739,7 +724,6 @@ type ReviewProps = {
   overrides: Overrides;
   excluded: Excluded;
   freshPhoto?: boolean;
-  cameraCapture?: boolean;
   pitProps: SoilPitInputScreenProps;
   title: string;
   selectButton: React.ReactNode;
@@ -763,7 +747,6 @@ const CombinedReview = ({
   overrides,
   excluded,
   freshPhoto,
-  cameraCapture,
   pitProps,
   title,
   selectButton,
@@ -979,10 +962,12 @@ const CombinedReview = ({
               `[rawdbg] save protect raw=${r} size=${fileSizeBytes(r)}`,
             );
           }
-          // A camera capture's source is a temp file we own — now that it's
-          // committed to the store, delete it. (Picks keep the user's original;
-          // a re-open's source already IS the committed file.)
-          if (cameraCapture) {
+          // A fresh image's source is an app-cache copy we own — a camera
+          // capture's temp file, or a pick's soilColorLoaded/picker copy. Now
+          // that it's committed to the store, delete it. (A re-opened image's
+          // source already IS the committed store file, so freshPhoto is false
+          // and we leave it.)
+          if (freshPhoto) {
             deleteFileSafe(capture.uri);
             deleteFileSafe(captureDng);
           }
@@ -1012,7 +997,6 @@ const CombinedReview = ({
     excluded,
     selectedRef,
     freshPhoto,
-    cameraCapture,
     onSaved,
   ]);
 

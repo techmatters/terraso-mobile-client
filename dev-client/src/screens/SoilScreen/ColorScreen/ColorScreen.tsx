@@ -189,7 +189,6 @@ export const ColorScreen = (allProps: ColorScreenProps) => {
               initialSamples={activeSamples}
               initialExcluded={activeExcluded}
               freshPhoto={freshPhoto}
-              cameraCapture={!!photo}
               existingColor={imageColor}
               loadable={activeLoadable}
               onLoad={onLoad}
