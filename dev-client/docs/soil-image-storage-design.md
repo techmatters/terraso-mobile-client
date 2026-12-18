@@ -1,212 +1,231 @@
-# Soil-colour image storage — design
+# Soil-colour image storage — design (as built)
 
-Status: **design, not yet implemented.** iOS first; Android port to follow.
+Status: **implemented** on `feat/photo-optional-color-review` (iOS validated on
+device; Android cross-platform via expo `Paths`, pending an on-device smoke test).
 
 Covers where soil-colour capture files (DNG + companion JPEG) live on device, how
-they move between "keep forever until uploaded" and "OS may reclaim", how upload
-state is tracked, and how the settings UI presents it. Supersedes the current
-split of an MMKV upload queue + an index-free `color-images` cache.
+they move between "keep until uploaded" and "OS may reclaim", how upload state is
+tracked, how the settings UI presents it, and how the directory is kept out of
+iCloud backup. Replaced the old split of an MMKV upload queue + an index-free
+`color-images` cache.
 
-## Problem
+## Problem it solved
 
-- The settings "cache" only reflects `Library/Caches/color-images` (keep-last-N),
-  but real disk use (~1.48 GB observed on a dev device) is in *other* cache
-  subdirs that nothing bounds:
-  - **`Library/Caches/soilColorCaptures`** — every shutter press stages a full-res
-    DNG (~22 MB) + JPEG (~16 MB) here via `cap.save({dir})`; **never cleaned**
-    (relies on lazy OS purge). The primary hog.
-  - On Save the file is **copied again** into `color-images` → a duplicate.
-  - dev `rawCaptureTestShare`, legacy `raw-captures/` (rawCaptureStore).
-- Two overlapping concepts (upload **queue** + **cache**) and two redundant
+- Real disk use grew to ~1.48 GB on a dev device. The bulk was in cache subdirs
+  nothing bounded — chiefly `Library/Caches/soilColorCaptures`, where every
+  shutter press staged a full-res DNG (~20 MB) + JPEG (~1.5 MB) and nothing ever
+  deleted them; plus a duplicate copy made in `color-images` on Save.
+- Two overlapping concepts (upload **queue** + **cache**) with two redundant
   settings lists.
-- No explicit control over what the OS may purge vs. what must survive: the sole
-  copy of an un-uploaded capture, or the image an open screen is using.
+- No control over what the OS may purge vs. what must survive: the sole copy of
+  an un-uploaded capture, or the image an open screen is using.
+- Un-uploaded captures sat in a backed-up directory → a field user offline for a
+  while could silently push hundreds of MB to iCloud.
 
 ## Research — what drives file location
 
-- **No general-purpose public API** lets a third-party app list arbitrary files as
-  deletable items in Settings → iPhone Storage. That feature is **HLS/AVFoundation
-  only** (`AVAssetDownloadStorageManager`, WWDC17 S504) and does not apply to our
-  DNG/JPEG. → We do **not** target the Settings list; it imposes no constraint on
-  where we store files.
-- The Files app shows **only** the `Documents` directory (coupled via Info.plist).
-  We keep images **out** of `Documents` to avoid iCloud backup + cluttering the
-  user's file browser.
-- Apple guidance: `Library/Caches` for re-creatable content the OS may purge under
-  disk pressure; `Library/Application Support` for app data the OS does **not**
-  auto-purge.
+- **No public API** lets a third-party app list arbitrary files as deletable
+  items in Settings → iPhone Storage; that's **HLS/AVFoundation only**
+  (`AVAssetDownloadStorageManager`, WWDC17 S504) and doesn't apply to DNG/JPEG. So
+  we don't target the Settings list — it imposes no constraint on where we store
+  files. (Management lives in our own dev settings screen instead.)
+- expo-file-system exposes exactly two roots: `Paths.document` (**safe from OS
+  deletion** — iOS `Documents`, Android `filesDir`) and `Paths.cache` (**OS may
+  reclaim** — iOS `Caches`, Android `cacheDir`). There is no `Application Support`
+  accessor and no backup-exclusion API.
+- The only location that is **both not-OS-purged and not-backed-up** is a
+  `Documents` subdir with Apple's `NSURLIsExcludedFromBackupKey` flag set (see
+  Backup exclusion). `Documents` is otherwise iCloud-backed; it's **not** shown in
+  the Files app because the app sets no file-sharing Info.plist keys.
 
-→ Location is chosen purely by **purgeability + backup**.
+→ Location = **purgeability** (Documents vs Caches) + an explicit **backup flag**.
 
 ## Goals
 
-1. Never lose the **sole copy** of an un-uploaded capture (including offline).
-2. Never evict the image an **open** color screen (or a screen below it in the
-   stack) is using — **even after a background upload**.
-3. Let the OS reclaim space from **uploaded, idle** images (re-downloadable from
-   S3).
+1. Never lose the **sole copy** of an un-uploaded capture (incl. offline).
+2. Never evict the image an **open** color screen (or one below it in the native
+   stack) is using — even after a background upload.
+3. Let the OS reclaim space from **uploaded, idle** images (re-downloadable).
 4. One source of truth; one settings list.
-5. Delete transient files as soon as they're no longer needed — no unbounded
-   staging dir, no duplicate copies.
-
-### Non-goals
-
-- Per-item delete inside iOS Settings (not possible for our file type).
-- Files-app exposure.
+5. No unbounded staging dir, no duplicate copies.
+6. Keep un-uploaded captures out of iCloud/Android backup.
 
 ## Model: two tiers by purgeability
 
-| Tier | iOS location | OS auto-purges? | Backup | Holds |
+| Tier | iOS / Android dir | OS auto-purges? | Backup | Holds |
 |---|---|---|---|---|
-| **Protected** | `Library/Application Support/color-images/` | No (we delete) | Excluded (`isExcludedFromBackup`) | sole copy of any **un-uploaded** capture; any image **in use** (its (site,depth) is in the protected set), even if already uploaded |
-| **Evictable** | `Library/Caches/color-images/` | Yes (under pressure) | Not backed up | **uploaded**, idle images kept for convenient re-open; re-downloadable from S3 if purged; subject to keep-last-N |
+| **Protected** | `Paths.document/color-images` (iOS `Documents`, Android `filesDir`) | No | **Excluded** (native flag / config plugin) | sole copy of any **un-uploaded** capture; any image **in use** by a mounted screen, even if already uploaded |
+| **Evictable** | `Paths.cache/color-images` (iOS `Caches`, Android `cacheDir`) | Yes | Not backed up | **uploaded**, idle images kept for convenient re-open; re-downloadable; keep-last-N bounded |
 
-Deterministic filename scheme is unchanged
-(`<siteId>.<start>-<end>.<name>.<ext>`; `parseColorImageFileName` /
-`colorImageFileName` already exist). The same filename is used in whichever tier
-the file currently lives; "which tier" is simply "which directory it's in".
+Deterministic filename scheme unchanged: `<siteId>.<start>-<end>.<name>.<ext>`
+(`colorImageFileName` / `parseColorImageFileName`). The same filename is used in
+whichever tier the file lives; "which tier" = "which directory".
+
+Core: `colorImageStore.ts` (`createColorImageStore`, composes two single-dir
+`createColorImageCache` instances) + `colorImageStore.default.ts` (wiring +
+helpers: `putProtectedImage`, `getLocalImage` [protected-wins], `promote`,
+`demote`, `evictColorImages`, `clearUploadedImages`, `deleteColorImage`,
+`loadColorImage`, `listColorImages`, `fileSizeBytes`, `deleteFileSafe`).
 
 ## Source of truth — single-source model
 
-Remove the MMKV upload queue entirely. Upload state derives from:
+The MMKV upload queue is gone. Upload state derives from **file presence** +
+the depth-record markers `colorImageJpegUploaded` / `colorImageRawUploaded`:
 
-- **file presence** in the Protected tier, plus
-- the depth-record markers `colorImageJpegUploaded` / `colorImageRawUploaded`.
+- **pending** = a local file exists and its marker is unset.
+- **uploaded** = marker set (file may be in Evictable, purged, or still Protected
+  if in use).
 
-Definitions (per site, depth, kind):
+## In-use protection — mount-based (not nav-derived)
 
-- **pending** = a Protected file exists **and** its marker is unset.
-- **uploaded** = marker set (the file may be in Evictable, purged, or still in
-  Protected if currently in use).
+Implemented in `colorImageInUse.ts` as a **mount-based registration**, which is
+simpler and more robust than the originally-planned nav-state walk (a native
+stack keeps lower screens mounted, so "color screen or below is open" == "the
+hosting component is mounted" — no coupling to route names/param shapes):
 
-## In-use protection — nav-state-derived protected set
+- `useProtectedImage(siteId, depth, uploaded, active)` — `ColorScreen` calls it
+  with `active = hasSession` and `uploaded = {jpeg,raw markers}`. On
+  acquire it promotes both kinds Evictable → Protected; on release (unmount /
+  `active` false) it demotes the **uploaded** kinds back and runs eviction.
+- Module-level in-use key set + `isImageInUse` / `getInUseKeys` /
+  `subscribeInUse`; the uploader uses it to **defer demotion** of an uploaded
+  image that a screen still holds.
 
-A single React Navigation listener computes:
+## Lifecycle / transitions (as built)
 
-> `protectedSet` = every `(siteId, start, end)` found in the `pitProps` params of
-> any color route currently in the stack: `PREVIEW_CAPTURE`,
-> `SOIL_INPUT_soilColor`, `COLOR_ANALYSIS` (all carry `pitProps`).
+The capture is **not committed to the store until Save** — this was changed from
+the original "write once into Protected on capture" because the deterministic
+filename meant a re-capture would overwrite a previously-saved image at the same
+(site,depth) *before* the user decided to keep it (new image + stale metadata).
 
-Republished on every nav-state change. It drives both:
+1. **Capture** (`PreviewCaptureScreen`): the shot stays in its **temp files** for
+   the session (we don't `putProtected` and don't `dispose`). `photo.uri` = temp.
+2. **Session** (`ColorScreen` mounted, `hasSession`): `useProtectedImage` holds
+   the (site,depth) in Protected (promotes a re-opened uploaded image up).
+3. **Save** (`CombinedColorScreen.onSave`): `putProtectedImage(photo.uri →
+   Protected)` for each kind (commits temp/pick/committed source into the store);
+   writes colour fields + ROIs + excluded means; **resets the upload markers**
+   when the image is fresh (`freshPhoto`) so a re-capture over an uploaded slot
+   isn't treated as already-uploaded; then deletes the fresh source copy.
+4. **Discard / back** (Option B): deletes the fresh temp/pick copy
+   (`freshPhoto`), leaving any previously-saved image + metadata untouched.
+5. **Upload success**: set the marker; demote Protected → Evictable **unless**
+   the (site,depth) is still in use (then defer).
+6. **Re-open**: `getLocalImage` (Protected → Evictable) hit → use; miss → the Load
+   path downloads from S3 into Evictable.
+7. **Delete colour** (`deleteColorImage`): remove both kinds from both tiers;
+   clear markers + fields via the sync update.
 
-- (a) a file whose (site,depth) ∈ `protectedSet` is **never** purge-eligible /
-  evicted, and
-- (b) **demotion timing**: when a (site,depth) leaves the set, any now-uploaded
-  files for it are demoted Protected → Evictable.
+## Deterministic-filename gotchas (learned during implementation)
 
-Notes / caveats:
+Because one filename is reused per (site,depth), several uri-identity assumptions
+broke and were fixed:
 
-- Couples the store to route **names** + the `pitProps` **param shape** — add a
-  typed accessor + a dev-time assertion so a route rename fails loudly.
-- `kind` (jpeg/dng) isn't in params; protect **both** kinds for an active
-  (site,depth).
-- **Fallback** if we prefer decoupling from nav internals: an explicit ref-count
-  (each color screen `acquire`s on focus / `release`s on blur), with care at the
-  capture→color handoff so there's no gap. Chosen approach is nav-derived (the id
-  already lives in params → less code).
-
-## Lifecycle / transitions
-
-1. **Capture** (PreviewCaptureScreen): write **once** into Protected under the
-   deterministic name (site/depth known from `pitProps`). No staging dir; no
-   Save-time copy. The capture tmp file is disposed as today.
-2. **Session open**: the file stays Protected (its (site,depth) ∈ `protectedSet`).
-   Opening an already-uploaded image **promotes** it Evictable → Protected for the
-   session.
-3. **Upload success** (foreground or background): set the marker; **if**
-   (site,depth) ∉ `protectedSet` → move Protected → Evictable (both kinds); **else
-   defer** — leave it in Protected and demote later (rule 4).
-4. **Leave the set** (last color route for that (site,depth) pops): demote any
-   uploaded files still in Protected → Evictable.
-5. **Discard / cancel** (saved = false): delete the Protected file(s) immediately.
-6. **Re-open**: Protected hit → use; Evictable hit → use (promote for the
-   session); miss → the Load path re-downloads from S3 into Evictable (then
-   promote for the session).
-7. **Delete colour** (`deleteColorImage`): delete both kinds from **both** tiers;
-   clear the markers via the sync update (as today).
+- **Review remount**: `ColorScreen` keys `CombinedColorScreen` on a per-capture /
+  per-pick **sequence** (derived from the route `photo` object identity + a pick
+  counter), not the photo uri — otherwise a re-capture kept the prior image, ROI
+  overlays, and thumbnails. Stale picked-session data is gated off when a fresh
+  route photo is present.
+- **Big image decode**: the review `<Image>` uses `cache:'reload'`, or iOS would
+  serve a stale decode for the reused uri.
+- **Thumbnail histogram cache** keyed on uri+ROI is cleared on review unmount so a
+  save that overwrote a slot can't serve a stale histogram (a fresh capture's uri
+  is a unique temp path, so live shots key apart anyway).
 
 ## Upload (replaces queue-drain)
 
-- The uploader **scans the Protected tier** for files whose markers are unset and
-  uploads them one at a time (unchanged transport: `requestSoilImageUploadUrl` +
-  PUT). On success it sets the marker and demotes per rule 3.
-- **Background-upload enhancement (future):** same logic, triggered without the
-  settings screen open; the demotion-deferral rule (3/4) guarantees it never
-  disturbs an image an open screen is using.
-- **Failure handling:** transient / in-memory (no persisted queue). "pending" just
-  means "marker unset"; surface the current attempt's error in the settings list /
-  logs. (We lose per-entry persisted failure reasons — acceptable for the
-  single-source model.)
+`soilImageUploader.ts` is queue-free and **items-based**:
+`runSequentialUpload(items, {onUploaded})`. The settings Upload action builds the
+`UploadItem[]` from marker-unset files, and `onUploaded` sets the depth-record
+markers and demotes the files if not in use. Transport unchanged
+(`requestSoilImageUploadUrl` + PUT). Failures are transient/in-memory (no
+persisted per-entry reason — acceptable for the single-source model). A future
+background-upload trigger reuses the same path; the demotion-deferral keeps it
+safe for an open image.
 
-## Eviction
+## Eviction + transient-cache hygiene
 
-- keep-last-N (**N = 50**) over the **Evictable tier only**, newest-first by mtime,
-  never touching Protected.
-- Run opportunistically: app start, after an upload/demotion, after settings
-  "Clear".
+- keep-last-N (**N = 50**) over the **Evictable tier only**, newest-first by
+  mtime, never touching Protected. Run on app start, after upload/demotion, after
+  settings "Clear".
+- `ImageManipulator` scratch dir (expo crop/thumbnail temps, never pruned by
+  expo) is cleared on each launch (`App.tsx`).
+- A **fresh pick's** `soilColorLoaded`/picker copy is deleted on save/discard
+  (the removed upload queue used to do this), so picks don't accumulate.
 
-## Settings UI
+## Backup exclusion (iCloud / Android)
 
-- **Single list** (the existing Cache section). Heading shows the live total:
-  `Soil Images Cache (NMB)` (already done).
-- Each row: `site · depth · TYPE size · uploaded|pending`.
-- **Move Upload / Clear** here; **remove** the separate Queue section + its
-  `DevSectionHeading`.
-- "Clear" removes **Evictable (uploaded)** files only; Protected (pending / in-use)
-  files are never cleared.
+Protected tier must stay out of backups (un-uploaded field captures can be large).
 
-## Android (after iOS)
+- **iOS**: `setExcludedFromBackup(path)` was added to the existing **`dng-decoder`
+  Nitro module** (reuses its Swift/Kotlin hybrid instead of a new module). Swift
+  sets `NSURLIsExcludedFromBackupKey` on the dir (excludes the whole subtree,
+  including files added later). `colorImageStore.default` flags the Protected dir
+  on every `ensureDir` (idempotent — covers create, recreate, and migrating
+  existing installs) and once at startup. Evictable (Caches) is already excluded
+  by the OS.
+- **Android**: no runtime per-file backup API, so the Kotlin impl is a no-op and
+  exclusion is declared at build time by the **`withColorBackupExclusion` config
+  plugin** (`app.config.ts`): it writes `color_backup_rules.xml` +
+  `color_data_extraction_rules.xml` (`<exclude domain="file" path="color-images"/>`)
+  and points `<application>` at them.
+- **Verify (iOS)**: the dir carries the
+  `com.apple.metadata:com_apple_backup_excludeItem` xattr (check via `xattr -l` on
+  a downloaded container). Requires `npm run prebuild` + a native build.
 
-- Protected → `context.filesDir/color-images` (internal; not auto-cleared).
-- Evictable → `context.cacheDir/color-images` (OS reclaims under pressure).
-- Same lifecycle / markers / nav-derived protection.
-- Bonus: Android natively exposes per-app **Clear cache** (cacheDir) separately
-  from **Clear storage** (filesDir), so the OS-level cache clear can't touch
-  un-uploaded data — symmetry iOS can't offer.
+## Settings UI (dev-only, FF_testing)
 
-## Code-change map
+- **Single list** (`SoilImageCacheSection`) across both tiers; the separate Queue
+  section is removed.
+- Heading shows **must-keep / total**: `Soil Images Cache (23MB/75MB)` — protected
+  (un-uploadable-to-clear) over everything. **Upload** / **Clear** sit under the
+  heading.
+- Each row: `site · depth · TYPE size · uploaded|pending` (from markers).
+- "Clear" removes **Evictable (uploaded)** files only.
 
-**Add**
+## Android
 
-- Two-tier store (protected + evictable dirs; `promote`/`demote`; keep-last-N on
-  evictable; `isExcludedFromBackup` on protected). Likely evolve
-  `colorImageCache.ts` / `.default.ts` into this, or wrap it.
-- Nav-derived protected-set provider (listener + published set) + a hook.
-- Uploader "rescan by marker" (replaces queue-drain) in `soilImageUploader.ts`.
+The store is **already cross-platform** — it uses expo `Paths` (no `Platform.OS`
+gates, no hardcoded iOS paths), so Protected → `filesDir`, Evictable →
+`cacheDir` automatically; the `ImageManipulator` cleanup even matches expo's
+Android subdir name. Only Android-specific code is the backup config plugin
+above. Needs an on-device smoke test (capture via the Android RAW engine → save →
+reopen → re-capture).
 
-**Change**
+## Key files
 
-- `PreviewCaptureScreen`: capture → Protected tier (drop the `soilColorCaptures`
-  staging dir).
-- `CombinedColorScreen` / `ColorScreen`: Save ensures the file is in Protected (no
-  enqueue); measured-marker writes unchanged; pending/uploaded derived from
-  markers.
-- `colorImageRestore`: resolve Protected → Evictable → S3.
-- `deleteColorImage`: both tiers.
-- Settings: Cache section becomes the single list + Upload/Clear.
+- **Added**: `colorImageStore.ts`, `colorImageStore.default.ts`,
+  `colorImageInUse.ts`; `setExcludedFromBackup` in `dng-decoder` (spec + Swift +
+  Kotlin + regenerated glue); `withColorBackupExclusion` in `app.config.ts`.
+- **Changed**: `colorImageCache.ts` (now the single-dir primitive used by the
+  store; `removeOne`, `parseColorImageFileName`, size in the scan),
+  `PreviewCaptureScreen` (capture → temp, commit on save), `CombinedColorScreen`
+  (save/discard/delete via store, marker reset, mask memoisation, cache:'reload'),
+  `ColorScreen` (mount-based protection, per-capture remount key),
+  `colorImageRestore`, `ColorLanding`, `DominantColorEditor`,
+  `SoilImageCacheSection`, `UserSettingsScreen`, `App.tsx`,
+  `soilImageUploader.ts`.
+- **Removed**: `soilImageQueue.ts` / `.default.ts` / `.test.ts`,
+  `colorImageCache.default.ts`, `SoilImagesSection.tsx`, and the legacy
+  `soilColorCaptures` staging path.
 
-**Remove**
+## Decisions / notes
 
-- `soilImageQueue.ts` / `.default.ts` (+ `useSoilImageQueue`), queue-based
-  `pendingCacheNames`.
-- `SoilImagesSection.tsx` + its dev heading.
-- The `soilColorCaptures` staging dir.
-- Legacy `rawCaptureStore` / `raw-captures/` if confirmed unused.
+- **Protected tier = `Documents`** (expo exposes no Application Support), backed by
+  the native exclusion flag — equivalent to the Application-Support-plus-exclude
+  the original design imagined.
+- **Capture commits on Save**, not on capture (prevents clobbering a saved image).
+- **In-use detection = mount-based** (the ref-count option), not nav-derived.
+- **keep-last-N = 50** (Evictable).
+- Failure-reason persistence dropped with the queue (acceptable).
 
-## Decisions
+## Risks / open items
 
-- **Backup:** exclude the Protected tier from iCloud backup. ✓
-- **keep-last-N = 50** (Evictable tier). ✓
-- **In-use detection:** nav-state-derived protected set (ref-count fallback). ✓
-- **Failure-reason persistence** dropped with the queue. ✓ (acceptable)
-
-## Risks
-
-- Nav-derived protection couples to route param shapes → typed accessor + dev
-  assertion.
-- `Application Support` also counts toward "Documents & Data" and isn't purgeable —
-  but it only holds un-uploaded + in-use files (naturally small); the uploaded bulk
+- `Documents/color-images` counts toward "Documents & Data" but is backup-excluded
+  and holds only un-uploaded + in-use files (naturally small); the uploaded bulk
   lives in purgeable `Caches`.
-- Tier moves mid-session must be safe: a screen holding the old path must not read a
-  file that was just demoted. Promote-on-open + deferring demotion while in the
-  protected set avoids this.
+- Android backup exclusion + the whole flow need an on-device verification pass.
+- Backup-exclusion effectiveness is verified via the xattr, not a full
+  backup/restore cycle.
+- The dev `[rawdbg]`/storage-report scaffolding has been removed; the permanent
+  `ImageManipulator` launch-clear remains.
