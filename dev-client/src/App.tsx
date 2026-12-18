@@ -28,7 +28,7 @@ import 'react-native-get-random-values';
 
 import {LogBox} from 'react-native';
 
-import {Directory, Paths} from 'expo-file-system';
+import {Directory, File, Paths} from 'expo-file-system';
 
 import Mapbox from '@rnmapbox/maps';
 
@@ -45,6 +45,7 @@ import {DevKeepAwake} from 'terraso-mobile-client/app/DevKeepAwake';
 import {wrapSentry} from 'terraso-mobile-client/app/Sentry';
 import {APP_CONFIG} from 'terraso-mobile-client/config';
 import {evictColorImages} from 'terraso-mobile-client/model/rawColor/colorImageStore.default';
+import {logStorageReport} from 'terraso-mobile-client/model/rawColor/storageReport';
 import {createStore} from 'terraso-mobile-client/store';
 import {flushDataIfBackendChanged} from 'terraso-mobile-client/store/backendSwitch';
 import {
@@ -116,6 +117,34 @@ try {
 } catch (err) {
   console.warn('[color] ImageManipulator cache clear failed', err);
 }
+
+// Sweep stale DNG preview PNGs from tmp. DngDecoderHybrid.renderPreview writes a
+// ~18MB preview per picked/opened DNG and never cleans it, and iOS only purges
+// tmp while the app isn't running — so they pile up (100+ MB observed). Safe at
+// launch: nothing is in flight, and previews are regenerated on demand.
+try {
+  const docUri = Paths.document.uri.replace(/\/$/, '');
+  const containerUri = docUri.slice(0, docUri.lastIndexOf('/') + 1);
+  const tmpDir = new Directory(`${containerUri}tmp/`);
+  if (tmpDir.exists) {
+    for (const entry of tmpDir.list()) {
+      if (entry instanceof File && entry.name.startsWith('dng-preview-')) {
+        try {
+          entry.delete();
+        } catch {
+          // best effort
+        }
+      }
+    }
+  }
+} catch (err) {
+  console.warn('[color] tmp dng-preview sweep failed', err);
+}
+
+// ⚠️ TEMPORARY DEV DEBUG — PLEASE REMOVE. Log the app-container storage
+// breakdown at startup (after the launch cleanup, so it reflects the cleaned
+// state). Also available on demand via the dev settings "Storage report" button.
+logStorageReport();
 
 /* Developer FYI: To enable the Little Snitch tool to simulate offline mode without losing connection to Metro:
  * - Uncomment the code below

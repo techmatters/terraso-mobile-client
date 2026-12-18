@@ -15,6 +15,7 @@
  * along with this program. If not, see https://www.gnu.org/licenses/.
  */
 
+import {File} from 'expo-file-system';
 import {ActionCrop, manipulateAsync, SaveFormat} from 'expo-image-manipulator';
 
 import {DngDecoderHybrid} from 'dng-decoder';
@@ -198,6 +199,20 @@ export const histogramFromDng = async (args: {
 // enough that a cropped ROI still has plenty of pixels for a stable dominant.
 const PREVIEW_FALLBACK_MAX_DIM = 1024;
 
+// Best-effort delete of a temp file. renderPreview writes an ~18MB PNG to tmp
+// per call and never cleans it; iOS only purges tmp while the app isn't running,
+// so these must be deleted after use or they pile up in-session.
+const deleteTemp = (uri: string): void => {
+  try {
+    const f = new File(uri);
+    if (f.exists) {
+      f.delete();
+    }
+  } catch {
+    // best effort
+  }
+};
+
 // Dominant linear-sRGB of each ROI measured from the raw-decoded preview (the
 // same renderPreview path the dominant-colour editor uses). renderPreview runs
 // the camera's RAW pipeline to sRGB, so this is still raw-faithful; we then
@@ -211,6 +226,19 @@ const measuredLinearFromDngPreview = async ({
     dngUri,
     PREVIEW_FALLBACK_MAX_DIM,
   );
+  try {
+    return await measureFromPreview(preview, referenceRoi, soilRoi);
+  } finally {
+    deleteTemp(preview.uri);
+  }
+};
+
+// Crop both ROIs out of an already-rendered preview and measure each dominant.
+const measureFromPreview = async (
+  preview: {uri: string; width: number; height: number},
+  referenceRoi: FractionalRoi,
+  soilRoi: FractionalRoi,
+): Promise<{reference: LinearRgb; soil: LinearRgb}> => {
   const cropBase64 = async (roi: FractionalRoi): Promise<string> => {
     const crop: ActionCrop = {
       crop: {

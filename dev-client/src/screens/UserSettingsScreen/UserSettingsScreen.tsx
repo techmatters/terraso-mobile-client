@@ -40,6 +40,7 @@ import {PrivacyItem} from 'terraso-mobile-client/screens/UserSettingsScreen/comp
 import {RawCaptureTestItem} from 'terraso-mobile-client/screens/UserSettingsScreen/components/menu/RawCaptureTestItem';
 import {SelectLanguageItem} from 'terraso-mobile-client/screens/UserSettingsScreen/components/menu/SelectLanguageItem';
 import {SignOutItem} from 'terraso-mobile-client/screens/UserSettingsScreen/components/menu/SignOutItem';
+import {StorageReportItem} from 'terraso-mobile-client/screens/UserSettingsScreen/components/menu/StorageReportItem';
 import {TosItem} from 'terraso-mobile-client/screens/UserSettingsScreen/components/menu/TosItem';
 import {UseNewPreviewUxToggleItem} from 'terraso-mobile-client/screens/UserSettingsScreen/components/menu/UseNewPreviewUxToggleItem';
 import {UseRawWhenAvailableToggleItem} from 'terraso-mobile-client/screens/UserSettingsScreen/components/menu/UseRawWhenAvailableToggleItem';
@@ -90,6 +91,7 @@ export function UserSettingsScreen() {
                 <CopyAccessTokenItem />
                 <ClearSoilIdCacheItem />
                 <KeepAwakeToggleItem />
+                <StorageReportItem />
               </MenuList>
               <DevSectionHeading label="Color / Camera" />
               <MenuList>

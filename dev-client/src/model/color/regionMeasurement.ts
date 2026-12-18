@@ -15,6 +15,7 @@
  * along with this program. If not, see https://www.gnu.org/licenses/.
  */
 
+import {File} from 'expo-file-system';
 import {
   Action,
   ActionCrop,
@@ -96,20 +97,52 @@ const cropToBase64 = async (
   return out.base64;
 };
 
+// Best-effort delete of a temp file (e.g. a DNG preview PNG). renderPreview
+// writes an ~18MB PNG to tmp per call and never cleans it; iOS only purges tmp
+// while the app isn't running, so these must be deleted after use or they pile up
+// (100+ MB in-session).
+const deleteTemp = (uri: string): void => {
+  try {
+    const f = new File(uri);
+    if (f.exists) {
+      f.delete();
+    }
+  } catch {
+    // best effort
+  }
+};
+
 // Resolve a region's full-resolution analysis raster. For a DNG that's the raw
 // pipeline preview (CIRAWFilter demosaic / white-balance / colour-matrix →
-// sRGB) at effectively full res; otherwise the source photo itself.
+// sRGB) at effectively full res; otherwise the source photo itself. Returns a
+// `cleanup` the caller MUST run once done cropping — it deletes the rendered DNG
+// preview (a no-op for the non-DNG source photo, which the caller still needs).
 const fullResSource = async (
   src: RegionSource,
-): Promise<{uri: string; width: number; height: number}> => {
+): Promise<{
+  uri: string;
+  width: number;
+  height: number;
+  cleanup: () => void;
+}> => {
   if (src.dngUri) {
     const preview = await DngDecoderHybrid.renderPreview(
       src.dngUri,
       RAW_FULLRES_MAX_DIM,
     );
-    return {uri: preview.uri, width: preview.width, height: preview.height};
+    return {
+      uri: preview.uri,
+      width: preview.width,
+      height: preview.height,
+      cleanup: () => deleteTemp(preview.uri),
+    };
   }
-  return {uri: src.uri, width: src.width, height: src.height};
+  return {
+    uri: src.uri,
+    width: src.width,
+    height: src.height,
+    cleanup: () => {},
+  };
 };
 
 // TEMP debug timing. Remove once the full-res perf decision is made.
@@ -124,15 +157,19 @@ export const regionFullResCropBase64 = async (
 ): Promise<string> => {
   const t0 = Date.now();
   const full = await fullResSource(src);
-  const t1 = Date.now();
-  const b64 = await cropToBase64(full.uri, full.width, full.height, roi);
-  const t2 = Date.now();
-  console.log(
-    `[colorPerf] editor crop: src=${full.width}x${full.height} ` +
-      `(${src.dngUri ? 'RAW' : 'photo'}) render=${t1 - t0}ms ` +
-      `crop(${roiPx(roi, full.width, full.height)})=${t2 - t1}ms total=${t2 - t0}ms`,
-  );
-  return b64;
+  try {
+    const t1 = Date.now();
+    const b64 = await cropToBase64(full.uri, full.width, full.height, roi);
+    const t2 = Date.now();
+    console.log(
+      `[colorPerf] editor crop: src=${full.width}x${full.height} ` +
+        `(${src.dngUri ? 'RAW' : 'photo'}) render=${t1 - t0}ms ` +
+        `crop(${roiPx(roi, full.width, full.height)})=${t2 - t1}ms total=${t2 - t0}ms`,
+    );
+    return b64;
+  } finally {
+    full.cleanup();
+  }
 };
 
 // Base64 crops for several ROIs from ONE full-res render of the source. The
@@ -148,11 +185,15 @@ export const regionCropsBase64 = async (
   opts?: {maxDim?: number},
 ): Promise<string[]> => {
   const full = await fullResSource(src);
-  return Promise.all(
-    rois.map(roi =>
-      cropToBase64(full.uri, full.width, full.height, roi, opts?.maxDim),
-    ),
-  );
+  try {
+    return await Promise.all(
+      rois.map(roi =>
+        cropToBase64(full.uri, full.width, full.height, roi, opts?.maxDim),
+      ),
+    );
+  } finally {
+    full.cleanup();
+  }
 };
 
 // Reduce a decoded JPEG crop to its default measured colour: median-cut palette
@@ -205,9 +246,13 @@ export const measuredLinearRegion = async (
     return keptAverageFromBuckets(buckets);
   }
   const full = await fullResSource(src);
-  return keptAverageFromJpeg(
-    await cropToBase64(full.uri, full.width, full.height, roi),
-  );
+  try {
+    return keptAverageFromJpeg(
+      await cropToBase64(full.uri, full.width, full.height, roi),
+    );
+  } finally {
+    full.cleanup();
+  }
 };
 
 export const measuredLinearFullRes = async (
@@ -256,21 +301,25 @@ export const measuredLinearFullRes = async (
 
   const t0 = Date.now();
   const full = await fullResSource(src);
-  const t1 = Date.now();
-  const [refB64, soilB64] = await Promise.all([
-    cropToBase64(full.uri, full.width, full.height, referenceRoi),
-    cropToBase64(full.uri, full.width, full.height, soilRoi),
-  ]);
-  const t2 = Date.now();
-  const reference = keptAverageFromJpeg(refB64);
-  const soil = keptAverageFromJpeg(soilB64);
-  const t3 = Date.now();
-  // TEMP debug timing. Remove once the full-res perf decision is made.
-  console.log(
-    `[colorPerf] measure non-RAW: src=${full.width}x${full.height} ` +
-      `crops ref=${roiPx(referenceRoi, full.width, full.height)} ` +
-      `soil=${roiPx(soilRoi, full.width, full.height)} =${t2 - t1}ms | ` +
-      `palette+avg=${t3 - t2}ms | TOTAL=${t3 - t0}ms`,
-  );
-  return {reference, soil};
+  try {
+    const t1 = Date.now();
+    const [refB64, soilB64] = await Promise.all([
+      cropToBase64(full.uri, full.width, full.height, referenceRoi),
+      cropToBase64(full.uri, full.width, full.height, soilRoi),
+    ]);
+    const t2 = Date.now();
+    const reference = keptAverageFromJpeg(refB64);
+    const soil = keptAverageFromJpeg(soilB64);
+    const t3 = Date.now();
+    // TEMP debug timing. Remove once the full-res perf decision is made.
+    console.log(
+      `[colorPerf] measure non-RAW: src=${full.width}x${full.height} ` +
+        `crops ref=${roiPx(referenceRoi, full.width, full.height)} ` +
+        `soil=${roiPx(soilRoi, full.width, full.height)} =${t2 - t1}ms | ` +
+        `palette+avg=${t3 - t2}ms | TOTAL=${t3 - t0}ms`,
+    );
+    return {reference, soil};
+  } finally {
+    full.cleanup();
+  }
 };
