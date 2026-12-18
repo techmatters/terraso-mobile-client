@@ -77,6 +77,7 @@ import {regionFullResCropBase64} from 'terraso-mobile-client/model/color/regionM
 import {MunsellColor} from 'terraso-mobile-client/model/color/types';
 import {
   deleteColorImage,
+  deleteFileSafe,
   fileSizeBytes,
   putProtectedImage,
 } from 'terraso-mobile-client/model/rawColor/colorImageStore.default';
@@ -277,6 +278,10 @@ export type CombinedColorProps = {
   // True when the image is NEW this session (fresh camera capture / pick) rather
   // than re-opened — its bytes aren't on S3, so Save resets the upload markers.
   freshPhoto?: boolean;
+  // True when the photo is a camera round-trip (its uri is a temp file we own,
+  // committed to the store only on Save). Lets discard delete the temp without
+  // touching the previously-saved image, and lets Save clean it up after commit.
+  cameraCapture?: boolean;
   // An already-saved colour for this depth. When present (and no image has been
   // picked yet), the screen shows a results view instead of the entry buttons —
   // the full image / ROIs aren't persisted, so those stay unavailable.
@@ -316,6 +321,7 @@ export const CombinedColorScreen = ({
   initialSamples,
   initialExcluded,
   freshPhoto,
+  cameraCapture,
   existingColor,
   onEnterValues,
   onSaved,
@@ -455,6 +461,9 @@ export const CombinedColorScreen = ({
 
   const onEditDone = useCallback(
     (which: Which, color: LinearRgb, excludedMeans: LinearRgb[]) => {
+      console.log(
+        `[rawdbg] editDone ${which}: excluded=${excludedMeans.length}`,
+      );
       setOverrides(o => ({...o, [which]: color}));
       setExcluded(e => ({...e, [which]: excludedMeans}));
       setMode('review');
@@ -476,14 +485,14 @@ export const CombinedColorScreen = ({
         setMode('review');
       } else if (onCancel) {
         e.preventDefault();
-        // Discard a fresh, never-saved capture's protected file — nothing
-        // references it once we leave. Keep files when re-editing an image that
-        // was already saved (existingColor).
-        if (photo && !existingColor) {
-          deleteColorImage(
-            pitProps.siteId,
-            pitProps.depthInterval.depthInterval,
-          );
+        // Discard: a camera capture lives only in its (uncommitted) temp files
+        // until Save, so delete those and leave the previously-saved image +
+        // metadata at this (site,depth) untouched. (Picks keep the user's
+        // original; re-opened/saved images are never written until Save, so
+        // there's nothing to undo.)
+        if (cameraCapture && photo) {
+          deleteFileSafe(photo.uri);
+          deleteFileSafe(dngUri);
         }
         onCancel();
       }
@@ -496,8 +505,8 @@ export const CombinedColorScreen = ({
     soil,
     onCancel,
     photo,
-    existingColor,
-    pitProps,
+    dngUri,
+    cameraCapture,
   ]);
 
   const onSwap = useCallback(() => {
@@ -694,6 +703,7 @@ export const CombinedColorScreen = ({
         overrides={overrides}
         excluded={excluded}
         freshPhoto={freshPhoto}
+        cameraCapture={cameraCapture}
         pitProps={pitProps}
         title={t('colorCamera.combined.title')}
         selectButton={selectButton}
@@ -729,6 +739,7 @@ type ReviewProps = {
   overrides: Overrides;
   excluded: Excluded;
   freshPhoto?: boolean;
+  cameraCapture?: boolean;
   pitProps: SoilPitInputScreenProps;
   title: string;
   selectButton: React.ReactNode;
@@ -752,6 +763,7 @@ const CombinedReview = ({
   overrides,
   excluded,
   freshPhoto,
+  cameraCapture,
   pitProps,
   title,
   selectButton,
@@ -829,6 +841,12 @@ const CombinedReview = ({
         build(reference, excludedRef),
         build(soil, excludedSoil),
       ]);
+      console.log(
+        `[rawdbg] masks computed: ref=${ref?.length ?? 'none'} ` +
+          `soil=${soilMask?.length ?? 'none'} ` +
+          `fallback ref=${reference.photo.base64.length} ` +
+          `soil=${soil.photo.base64.length} photo=${photo.uri}`,
+      );
       if (!cancelled) {
         setMaskedCrops({reference: ref, soil: soilMask});
       }
@@ -890,6 +908,10 @@ const CombinedReview = ({
     const color: MunsellColor =
       'result' in colorResult ? colorResult.result : colorResult.invalidResult;
     return () => {
+      console.log(
+        `[rawdbg] save excluded: ref=${excluded.reference?.length ?? 0} ` +
+          `soil=${excluded.soil?.length ?? 0}`,
+      );
       // Write the explicit image slot (colorImage*) plus the session-restore
       // fields — the measured linear samples, the display ROIs, and the chosen
       // reference card (§2c/§2d). The backend derives the legacy colorHue /
@@ -934,6 +956,7 @@ const CombinedReview = ({
       const depth = pitProps.depthInterval.depthInterval;
       if (photo) {
         const capture = photo;
+        const captureDng = dngUri;
         (async () => {
           const j = await putProtectedImage(
             pitProps.siteId,
@@ -945,16 +968,23 @@ const CombinedReview = ({
             `[rawdbg] save protect jpeg=${j} size=${fileSizeBytes(j)} ` +
               `(src=${capture.uri} size=${fileSizeBytes(capture.uri)})`,
           );
-          if (dngUri) {
+          if (captureDng) {
             const r = await putProtectedImage(
               pitProps.siteId,
               depth,
               'raw',
-              dngUri,
+              captureDng,
             );
             console.log(
               `[rawdbg] save protect raw=${r} size=${fileSizeBytes(r)}`,
             );
+          }
+          // A camera capture's source is a temp file we own — now that it's
+          // committed to the store, delete it. (Picks keep the user's original;
+          // a re-open's source already IS the committed file.)
+          if (cameraCapture) {
+            deleteFileSafe(capture.uri);
+            deleteFileSafe(captureDng);
           }
         })().catch(err =>
           console.warn('[colorImageStore] protect-on-save failed', err),
@@ -982,6 +1012,7 @@ const CombinedReview = ({
     excluded,
     selectedRef,
     freshPhoto,
+    cameraCapture,
     onSaved,
   ]);
 
@@ -1230,7 +1261,22 @@ const PhotoWithRois = ({
       style={boxStyle}
       alignSelf="center"
       backgroundColor="#D9D9D9">
-      <Image source={photo} resizeMode="contain" style={styles.photo} />
+      <Image
+        // cache:'reload' — the store reuses one deterministic filename per
+        // (site,depth), so iOS's URL-keyed image cache would otherwise serve a
+        // stale/failed decode from an earlier capture at the same path.
+        source={{uri: photo.uri, cache: 'reload'}}
+        resizeMode="contain"
+        style={styles.photo}
+        onLoad={() => console.log(`[rawdbg] big image loaded ${photo.uri}`)}
+        onError={e =>
+          console.log(
+            `[rawdbg] big image ERROR ${photo.uri}: ${
+              e.nativeEvent?.error ?? 'unknown'
+            }`,
+          )
+        }
+      />
       {reference.displayRoi && (
         <RoiRect
           roi={reference.displayRoi}

@@ -49,10 +49,7 @@ import {
   QUALITY_GOOD_COLOR,
 } from 'terraso-mobile-client/model/color/quality';
 import {useUseRawWhenAvailable} from 'terraso-mobile-client/model/rawColor/colorCameraPrefs';
-import {
-  fileSizeBytes,
-  putProtectedImage,
-} from 'terraso-mobile-client/model/rawColor/colorImageStore.default';
+import {fileSizeBytes} from 'terraso-mobile-client/model/rawColor/colorImageStore.default';
 import {AppBar} from 'terraso-mobile-client/navigation/components/AppBar';
 import {useNavigation} from 'terraso-mobile-client/navigation/hooks/useNavigation';
 import type {CropResult} from 'terraso-mobile-client/screens/ColorAnalysisScreen/components/ColorCropScreen';
@@ -288,42 +285,18 @@ export const PreviewCaptureScreen = ({
       return;
     }
 
-    // Copy the capture into the protected tier of the image store (§
-    // soil-image-storage-design) under its deterministic name, BEFORE disposing
-    // the tmp originals. The protected copies are what the colour flow uses.
-    const depth = pitProps.depthInterval.depthInterval;
-    let jpegUri: string;
-    let dngUri: string | undefined;
-    try {
-      jpegUri = await putProtectedImage(
-        pitProps.siteId,
-        depth,
-        'jpeg',
-        saved.jpegUri,
-      );
-      console.log(
-        `[rawdbg] protect jpeg=${jpegUri} size=${fileSizeBytes(jpegUri)} ` +
-          `(tmp ${saved.jpegUri} size=${fileSizeBytes(saved.jpegUri)})`,
-      );
-      if (saved.dngUri) {
-        dngUri = await putProtectedImage(
-          pitProps.siteId,
-          depth,
-          'raw',
-          saved.dngUri,
-        );
-        console.log(
-          `[rawdbg] protect raw=${dngUri} size=${fileSizeBytes(dngUri)} ` +
-            `(tmp ${saved.dngUri} size=${fileSizeBytes(saved.dngUri)})`,
-        );
-      }
-    } catch (err) {
-      Alert.alert('Save failed', String(err));
-      setCapturing(false);
-      return;
-    } finally {
-      cap.dispose();
-    }
+    // Keep the capture in its temp files for THIS session — it is committed to
+    // the image store only on Save (CombinedColorScreen.onSave does the
+    // putProtected). That way backing out without saving never overwrites a
+    // previously-saved image at this (site,depth). NOTE: we deliberately do NOT
+    // dispose the Capture here (dispose deletes the temp files the colour screen
+    // still needs); the colour screen deletes them on save/discard.
+    const jpegUri = saved.jpegUri;
+    const dngUri = saved.dngUri;
+    console.log(
+      `[rawdbg] capture tmp jpeg=${jpegUri} size=${fileSizeBytes(jpegUri)} ` +
+        `dng=${dngUri ?? '(none)'}`,
+    );
 
     // With the guide active, build the two CropResults from the (scaled) ROIs
     // so the colour screen opens with the regions already picked. Guide off →

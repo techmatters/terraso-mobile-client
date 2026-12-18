@@ -216,3 +216,18 @@ export const fileSizeBytes = (uri: string): number => {
     return 0;
   }
 };
+
+/** Best-effort delete of a file URI (e.g. an uncommitted capture's temp file). */
+export const deleteFileSafe = (uri: string | undefined): void => {
+  if (!uri) {
+    return;
+  }
+  try {
+    const file = new File(uri);
+    if (file.exists) {
+      file.delete();
+    }
+  } catch {
+    // already gone / best effort
+  }
+};

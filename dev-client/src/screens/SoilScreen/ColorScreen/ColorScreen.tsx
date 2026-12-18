@@ -15,7 +15,7 @@
  * along with this program. If not, see https://www.gnu.org/licenses/.
  */
 
-import {useCallback, useState} from 'react';
+import {useCallback, useRef, useState} from 'react';
 
 import {useDefaultSiteDepthRequirements} from 'terraso-mobile-client/components/dataRequirements/commonRequirements';
 import {ScreenDataRequirements} from 'terraso-mobile-client/components/dataRequirements/ScreenDataRequirements';
@@ -65,20 +65,43 @@ export const ColorScreen = (allProps: ColorScreenProps) => {
   // rehydrated from the local cache (which also carries its restored regions +
   // stored samples).
   const [picked, setPicked] = useState<RestoredImageSession | undefined>();
+  // A route-carried camera photo is a FRESH capture and takes precedence over
+  // any prior local pick/restore — otherwise that session's samples/ROIs would
+  // leak into the new capture. So when `photo` is present, `picked` is ignored.
   const activePhoto = photo ?? picked?.photo;
-  const activeDng = dngUri ?? picked?.dngUri;
-  const activeInitialState = initialState ?? picked?.initialState;
-  // Stored samples only exist on a restored session; a fresh camera/pick has
-  // none, so the pipeline measures those from pixels.
-  const activeSamples = picked?.samples;
-  // Stored histogram-editor exclusions (restored session only) so the mask
-  // preview reproduces the user's selection rather than the automatic one.
-  const activeExcluded = picked?.excluded;
-  const activeLoadable = picked?.loadable;
+  const activeDng = photo ? dngUri : picked?.dngUri;
+  const activeInitialState = photo ? initialState : picked?.initialState;
+  // Stored samples / exclusions / loadable come only from a restored (picked)
+  // session — never a fresh camera capture.
+  const activeSamples = photo ? undefined : picked?.samples;
+  const activeExcluded = photo ? undefined : picked?.excluded;
+  const activeLoadable = photo ? undefined : picked?.loadable;
   // Any opened session — a route-carried camera photo, or a pick/restore
   // (which may be samples-only, with no photo). Drives whether we show the
   // image screen vs the Landing.
   const hasSession = !!photo || !!picked;
+
+  // Remount key for the review (CombinedColorScreen). The image store reuses ONE
+  // deterministic filename per (site,depth), so the photo URI repeats across
+  // captures and can no longer force a remount — a re-capture at the same depth
+  // would otherwise keep the previous image, ROIs, and crops. Derive a
+  // per-capture sequence from the route `photo` object identity (every popTo
+  // delivers a new object) plus a per-pick sequence, so each new image session
+  // mounts fresh.
+  const captureSeq = useRef(0);
+  const seenPhoto = useRef<Photo | undefined>(photo);
+  if (photo !== seenPhoto.current) {
+    seenPhoto.current = photo;
+    if (photo) {
+      captureSeq.current += 1;
+    }
+  }
+  const [pickSeq, setPickSeq] = useState(0);
+  const sessionKey = photo
+    ? `cap-${captureSeq.current}`
+    : picked
+      ? `pick-${pickSeq}`
+      : 'no-photo';
 
   // Hold this (site, depth) image in the protected tier for as long as the
   // colour feature is open, so the OS can't purge the bytes mid-session; on
@@ -93,10 +116,10 @@ export const ColorScreen = (allProps: ColorScreenProps) => {
     hasSession,
   );
 
-  const onPickImage = useCallback(
-    (p: Photo, d?: string) => setPicked({photo: p, dngUri: d, fresh: true}),
-    [],
-  );
+  const onPickImage = useCallback((p: Photo, d?: string) => {
+    setPicked({photo: p, dngUri: d, fresh: true});
+    setPickSeq(n => n + 1);
+  }, []);
 
   // A NEW image this session — a camera round-trip (route photo) or a fresh
   // pick. NOT a re-opened/downloaded image (those match S3). Drives whether Save
@@ -105,10 +128,10 @@ export const ColorScreen = (allProps: ColorScreenProps) => {
 
   // Re-open an existing session (full local image, or samples-only) straight in
   // the review, without the source picker.
-  const onOpenImage = useCallback(
-    (session: RestoredImageSession) => setPicked(session),
-    [],
-  );
+  const onOpenImage = useCallback((session: RestoredImageSession) => {
+    setPicked(session);
+    setPickSeq(n => n + 1);
+  }, []);
 
   // Explicit Load (samples-only session): download the image from S3 and swap
   // in the full photo-present session. Throws on failure so the review shows an
@@ -123,6 +146,7 @@ export const ColorScreen = (allProps: ColorScreenProps) => {
       throw new Error('No image available to load');
     }
     setPicked(full);
+    setPickSeq(n => n + 1);
   }, [props.siteId, props.depthInterval, data]);
 
   // End the active photo session so the Landing selector re-appears: drop the
@@ -157,7 +181,7 @@ export const ColorScreen = (allProps: ColorScreenProps) => {
         hasSession ? (
           <SiteRoleContextProvider siteId={props.siteId}>
             <CombinedColorScreen
-              key={activePhoto?.uri ?? 'no-photo'}
+              key={sessionKey}
               pitProps={props}
               photo={activePhoto}
               dngUri={activeDng}
@@ -165,6 +189,7 @@ export const ColorScreen = (allProps: ColorScreenProps) => {
               initialSamples={activeSamples}
               initialExcluded={activeExcluded}
               freshPhoto={freshPhoto}
+              cameraCapture={!!photo}
               existingColor={imageColor}
               loadable={activeLoadable}
               onLoad={onLoad}
