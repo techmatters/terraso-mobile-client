@@ -78,7 +78,6 @@ import {MunsellColor} from 'terraso-mobile-client/model/color/types';
 import {
   deleteColorImage,
   deleteFileSafe,
-  fileSizeBytes,
   putProtectedImage,
 } from 'terraso-mobile-client/model/rawColor/colorImageStore.default';
 import {useSelectedReference} from 'terraso-mobile-client/model/rawColor/referenceColorSelection';
@@ -222,11 +221,6 @@ const ShareButton = ({photo, dngUri}: {photo: Photo; dngUri?: string}) => {
   const onShare = useCallback(async () => {
     // DNG first, then JPEG — same order as the working Raw Capture test share.
     const urls = [dngUri, photo.uri].filter((u): u is string => !!u);
-    console.log(
-      `[rawdbg] share: dngUri=${dngUri ?? '(none)'} jpegUri=${
-        photo.uri || '(none)'
-      } → sharing ${urls.length} file(s)`,
-    );
     if (urls.length === 0) {
       return;
     }
@@ -456,9 +450,6 @@ export const CombinedColorScreen = ({
 
   const onEditDone = useCallback(
     (which: Which, color: LinearRgb, excludedMeans: LinearRgb[]) => {
-      console.log(
-        `[rawdbg] editDone ${which}: excluded=${excludedMeans.length}`,
-      );
       setOverrides(o => ({...o, [which]: color}));
       setExcluded(e => ({...e, [which]: excludedMeans}));
       setMode('review');
@@ -824,12 +815,6 @@ const CombinedReview = ({
         build(reference, excludedRef),
         build(soil, excludedSoil),
       ]);
-      console.log(
-        `[rawdbg] masks computed: ref=${ref?.length ?? 'none'} ` +
-          `soil=${soilMask?.length ?? 'none'} ` +
-          `fallback ref=${reference.photo.base64.length} ` +
-          `soil=${soil.photo.base64.length} photo=${photo.uri}`,
-      );
       if (!cancelled) {
         setMaskedCrops({reference: ref, soil: soilMask});
       }
@@ -891,10 +876,6 @@ const CombinedReview = ({
     const color: MunsellColor =
       'result' in colorResult ? colorResult.result : colorResult.invalidResult;
     return () => {
-      console.log(
-        `[rawdbg] save excluded: ref=${excluded.reference?.length ?? 0} ` +
-          `soil=${excluded.soil?.length ?? 0}`,
-      );
       // Write the explicit image slot (colorImage*) plus the session-restore
       // fields — the measured linear samples, the display ROIs, and the chosen
       // reference card (§2c/§2d). The backend derives the legacy colorHue /
@@ -941,26 +922,9 @@ const CombinedReview = ({
         const capture = photo;
         const captureDng = dngUri;
         (async () => {
-          const j = await putProtectedImage(
-            pitProps.siteId,
-            depth,
-            'jpeg',
-            capture.uri,
-          );
-          console.log(
-            `[rawdbg] save protect jpeg=${j} size=${fileSizeBytes(j)} ` +
-              `(src=${capture.uri} size=${fileSizeBytes(capture.uri)})`,
-          );
+          await putProtectedImage(pitProps.siteId, depth, 'jpeg', capture.uri);
           if (captureDng) {
-            const r = await putProtectedImage(
-              pitProps.siteId,
-              depth,
-              'raw',
-              captureDng,
-            );
-            console.log(
-              `[rawdbg] save protect raw=${r} size=${fileSizeBytes(r)}`,
-            );
+            await putProtectedImage(pitProps.siteId, depth, 'raw', captureDng);
           }
           // A fresh image's source is an app-cache copy we own — a camera
           // capture's temp file, or a pick's soilColorLoaded/picker copy. Now
@@ -1252,14 +1216,6 @@ const PhotoWithRois = ({
         source={{uri: photo.uri, cache: 'reload'}}
         resizeMode="contain"
         style={styles.photo}
-        onLoad={() => console.log(`[rawdbg] big image loaded ${photo.uri}`)}
-        onError={e =>
-          console.log(
-            `[rawdbg] big image ERROR ${photo.uri}: ${
-              e.nativeEvent?.error ?? 'unknown'
-            }`,
-          )
-        }
       />
       {reference.displayRoi && (
         <RoiRect

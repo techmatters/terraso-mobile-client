@@ -112,17 +112,10 @@ const excludedList = (
         .map(c => ({r: c.r, g: c.g, b: c.b}))
     : undefined;
 
-const excludedOf = (data: DepthDependentSoilData) => {
-  console.log(
-    `[rawdbg] restore excluded: ref=${
-      data.colorExcludedBucketsRef?.length ?? 0
-    } soil=${data.colorExcludedBucketsSoil?.length ?? 0}`,
-  );
-  return {
-    reference: excludedList(data.colorExcludedBucketsRef),
-    soil: excludedList(data.colorExcludedBucketsSoil),
-  };
-};
+const excludedOf = (data: DepthDependentSoilData) => ({
+  reference: excludedList(data.colorExcludedBucketsRef),
+  soil: excludedList(data.colorExcludedBucketsSoil),
+});
 
 // Build the full (photo-present) session from a resolved local JPEG: companion
 // DNG (local only — never auto-downloaded), dimensions, samples, and the

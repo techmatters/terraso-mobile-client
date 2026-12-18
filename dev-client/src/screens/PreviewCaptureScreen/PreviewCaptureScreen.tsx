@@ -49,7 +49,6 @@ import {
   QUALITY_GOOD_COLOR,
 } from 'terraso-mobile-client/model/color/quality';
 import {useUseRawWhenAvailable} from 'terraso-mobile-client/model/rawColor/colorCameraPrefs';
-import {fileSizeBytes} from 'terraso-mobile-client/model/rawColor/colorImageStore.default';
 import {AppBar} from 'terraso-mobile-client/navigation/components/AppBar';
 import {useNavigation} from 'terraso-mobile-client/navigation/hooks/useNavigation';
 import type {CropResult} from 'terraso-mobile-client/screens/ColorAnalysisScreen/components/ColorCropScreen';
@@ -270,11 +269,6 @@ export const PreviewCaptureScreen = ({
       setCapturing(false);
       return;
     }
-    console.log(
-      `[rawdbg] preview save: hasRaw=${cap.hasRaw} dngUri=${
-        saved.dngUri ?? '(none)'
-      } jpegUri=${saved.jpegUri ?? '(none)'}`,
-    );
     if (!saved.jpegUri) {
       cap.dispose();
       Alert.alert(
@@ -293,10 +287,6 @@ export const PreviewCaptureScreen = ({
     // still needs); the colour screen deletes them on save/discard.
     const jpegUri = saved.jpegUri;
     const dngUri = saved.dngUri;
-    console.log(
-      `[rawdbg] capture tmp jpeg=${jpegUri} size=${fileSizeBytes(jpegUri)} ` +
-        `dng=${dngUri ?? '(none)'}`,
-    );
 
     // With the guide active, build the two CropResults from the (scaled) ROIs
     // so the colour screen opens with the regions already picked. Guide off →

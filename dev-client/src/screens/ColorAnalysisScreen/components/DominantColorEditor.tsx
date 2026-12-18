@@ -113,14 +113,7 @@ export const DominantColorEditor = ({
           // Reopen with the user's saved selection; fall back to the automatic
           // default only when there's no prior edit. Same helper the parent grid
           // uses, so the two stay in lock-step.
-          const seeded = keptForDisplay(h, initialExcludedRef.current);
-          console.log(
-            `[rawdbg] editor seed: initialExcluded=${
-              initialExcludedRef.current?.length ?? 0
-            } buckets=${h.buckets.length} kept=${seeded.size} ` +
-              `dropped=${h.buckets.length - seeded.size}`,
-          );
-          setKept(seeded);
+          setKept(keptForDisplay(h, initialExcludedRef.current));
         })
         .catch(err => {
           if (!cancelled) {
