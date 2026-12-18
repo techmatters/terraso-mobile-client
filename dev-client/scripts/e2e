@@ -48,20 +48,24 @@ export MAESTRO_E2E_FACTORY_SECRET="${E2E_FACTORY_SECRET:-}"
 export MAESTRO_CLI_NO_ANALYTICS=true
 export MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true
 export MAESTRO_DISABLE_UPDATE_CHECK=true
-run_started=$(mktemp)
-trap 'rm -f "$run_started"' EXIT
-status=0
-"$MAESTRO" test -e "DEV_BUNDLE_URL=http://localhost:$METRO_PORT" "$@" || status=$?
-
 # Maestro writes its environment variables and the sign-in link, token included, into its debug logs; blank them out so a debug folder is safe to share. Each test makes its own tokens, so match them by their JWT shape rather than by value. perl reads the secret from the environment, keeping it out of the process list.
-if [[ -d "$HOME/.maestro/tests" ]]; then
+blank_secrets_in_debug_logs() {
+  [[ -d "$HOME/.maestro/tests" ]] || return 0
   # .txt covers device-logcat.txt: Android logs the sign-in link when it opens it.
   find "$HOME/.maestro/tests" -type f -newer "$run_started" \( -name '*.log' -o -name '*.json' -o -name '*.txt' \) -print0 |
     xargs -0 perl -pi -e '
       my $secret = $ENV{MAESTRO_E2E_FACTORY_SECRET};
       s/\Q$secret\E/[MAESTRO_E2E_FACTORY_SECRET]/g if length $secret;
-      s/eyJ[\w-]+\.[\w-]+\.[\w-]+/[JWT]/g;'
-fi
+      s/eyJ[\w-]+\.[\w-]+\.[\w-]+/[JWT]/g;' ||
+    echo "Warning: couldn't blank secrets and tokens from Maestro's debug logs in ~/.maestro/tests; don't share this run's folder." >&2
+}
+
+run_started=$(mktemp)
+# In the EXIT trap so an interrupted run (Ctrl-C) gets blanked too.
+trap 'blank_secrets_in_debug_logs; rm -f "$run_started"' EXIT
+status=0
+"$MAESTRO" test -e "DEV_BUNDLE_URL=http://localhost:$METRO_PORT" "$@" || status=$?
+
 # Maestro exits 2 when it rejects the arguments, most likely because options were passed without a flow.
 if [[ $status -eq 2 ]]; then
   echo >&2

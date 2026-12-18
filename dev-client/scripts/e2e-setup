@@ -15,12 +15,12 @@ for file in "$BACKEND_ENV" "$MOBILE_ENV"; do
   fi
 done
 
-# The value of the last uncommented NAME=... line, or nothing.
+# The value of the last uncommented NAME=... line, or nothing. Surrounding quotes are dropped, as dotenv does, so "x" and x compare equal.
 read_var() {
-  grep -E "^$2=" "$1" | tail -n 1 | cut -d= -f2- || true
+  grep -E "^$2=" "$1" | tail -n 1 | cut -d= -f2- | sed -E "s/^\"(.*)\"\$/\\1/; s/^'(.*)'\$/\\1/" || true
 }
 
-# Replaces the NAME=... line, or appends one. perl reads the value from the environment, keeping it out of the process list.
+# perl reads the value from the environment, keeping it out of the process list.
 write_var() {
   local file=$1 name=$2 value=$3
   if grep -qE "^$name=" "$file"; then

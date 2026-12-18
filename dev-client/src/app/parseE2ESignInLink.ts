@@ -15,7 +15,7 @@
  * along with this program. If not, see https://www.gnu.org/licenses/.
  */
 
-// Matched exactly, rather than with a URL parser, because we define the format: Maestro's sign-in flow (e2e/subflows/sign-in-as-test-user.yaml) is the only sender.
+// Matched exactly, rather than with a URL parser, because we define the format: Maestro's sign-in subflow (e2e/subflows/use-sign-in-link.yaml) is the only sender.
 const E2E_SIGN_IN_LINK =
   /^org\.terraso\.landpks:\/\/e2e-login\?rtoken=([^&#]+)$/;
 

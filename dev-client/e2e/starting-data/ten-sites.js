@@ -1,7 +1,7 @@
 // Gives the test user 10 sites, enough that the sites list has to scroll. Runs after subflows/create-test-user.js and before signing in, so the app downloads the sites on its first sync. Creates them the way the app does, through pushUserData.
 const SITE_COUNT = 10;
 const SITES_PER_ROW = 5;
-// In Nairobi, 0.01° apart. Not near the simulators' default locations, so they don't crowd the map where flows tap.
+// In Nairobi, away from the simulators' default locations, so the sites don't crowd the map where flows tap.
 const ORIGIN = {latitude: -1.28, longitude: 36.8};
 const SPACING = 0.01;
 
@@ -44,16 +44,26 @@ for (let i = 0; i < SITE_COUNT; i++) {
   });
 }
 
-const response = http.post(MAESTRO_E2E_BACKEND_URL + '/graphql/', {
-  headers: {
-    'Content-Type': 'application/json',
-    Authorization: 'Bearer ' + output.testUser.accessToken,
-  },
-  body: JSON.stringify({query: PUSH_SITES, variables: {input: {siteEntries}}}),
-});
+let response;
+try {
+  response = http.post(MAESTRO_E2E_BACKEND_URL + '/graphql/', {
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + output.testUser.accessToken,
+    },
+    body: JSON.stringify({query: PUSH_SITES, variables: {input: {siteEntries}}}),
+  });
+} catch {
+  // The error itself would include the backend's address, which comes from the secrets file.
+  throw new Error("Creating the starting sites failed: can't reach the backend at TERRASO_BACKEND.");
+}
+// Checked before parsing, since an error page isn't JSON.
+if (response.status !== 200) {
+  throw new Error('Creating the starting sites failed with HTTP ' + response.status + '.');
+}
 const result = json(response.body);
 const push = result.data && result.data.pushUserData;
-const failed = push && push.siteResults.filter(entry => entry.result.__typename !== 'SitePushEntrySuccess');
-if (response.status !== 200 || !push || push.errors || failed.length > 0) {
-  throw new Error('Creating the starting sites failed (HTTP ' + response.status + '): ' + JSON.stringify(result.errors || (push && (push.errors || failed))));
+const failed = push && push.siteResults ? push.siteResults.filter(entry => entry.result.__typename !== 'SitePushEntrySuccess') : [];
+if (!push || push.errors || failed.length > 0) {
+  throw new Error('Creating the starting sites failed: ' + JSON.stringify(result.errors || (push && (push.errors || failed))));
 }
