@@ -116,6 +116,38 @@ const toRgb255 = (c: LinearRgb): Rgb255 => [
   linearToSrgb255(c.b),
 ];
 
+// Memoised ROI histograms (buckets + mask-preview raster), keyed by source +
+// ROI + palette. The full-res native DNG/photo median-cut is ~1s per region and
+// is needed by BOTH the pipeline-grid mask effect and the dominant-colour editor;
+// caching lets a re-mask (e.g. an excluded-bucket toggle) and opening the editor
+// reuse the already-computed histogram instead of recomputing it. Bounded; a
+// failed load is dropped so it can retry. Cleared on review unmount (see
+// clearHistogramCache) — each image session starts fresh, so a save that
+// overwrites a (site,depth)'s committed file can never serve a stale histogram.
+const HISTOGRAM_CACHE_MAX = 8;
+const histogramCache = new Map<string, Promise<RoiHistogram>>();
+const clearHistogramCache = () => histogramCache.clear();
+const cachedHistogram = (
+  key: string,
+  compute: () => Promise<RoiHistogram>,
+): Promise<RoiHistogram> => {
+  const hit = histogramCache.get(key);
+  if (hit) {
+    return hit;
+  }
+  const p = compute();
+  p.catch(() => histogramCache.delete(key));
+  histogramCache.set(key, p);
+  while (histogramCache.size > HISTOGRAM_CACHE_MAX) {
+    const oldest = histogramCache.keys().next().value;
+    if (oldest === undefined) {
+      break;
+    }
+    histogramCache.delete(oldest);
+  }
+  return p;
+};
+
 // Build a region's histogram LOADER — the single source of palette truth shared
 // by the dominant-colour editor (its checkboxes + big mask) AND the pipeline-grid
 // thumbnail mask, so the two always agree (same buckets ⇒ same default selection,
@@ -124,6 +156,8 @@ const toRgb255 = (c: LinearRgb): Rgb255 => [
 //     display thumbnail (a RAW render here would be wasteful for a preview).
 //   - non-DNG + ROI → native photo median-cut, JS jpeg-crop fallback.
 //   - no ROI (legacy) / no photo → JS median-cut on the stored thumbnail.
+// The expensive native branches are memoised (see cachedHistogram); the cheap JS
+// fallback isn't.
 const buildRoiHistogramLoader = (
   region: CropResult,
   photo: Photo | undefined,
@@ -150,35 +184,44 @@ const buildRoiHistogramLoader = (
     );
     return decodeBase64Jpg(cropped);
   };
+  // Source + ROI + palette fully determine the native histogram; the capture's
+  // uri is unique per shot (temp file) and a committed image's uri is stable
+  // until it's overwritten (which ends the session + clears the cache).
+  const roiKey = `${roi.x},${roi.y},${roi.w},${roi.h}|${DEFAULT_PALETTE_SIZE}`;
   if (dngUri) {
-    return async () =>
-      histogramFromNativeBuckets(
-        await histogramFromDng({
-          dngUri,
-          roi,
-          paletteSize: DEFAULT_PALETTE_SIZE,
-        }),
-        await maskImage(),
+    const key = `dng|${dngUri}|${roiKey}`;
+    return () =>
+      cachedHistogram(key, async () =>
+        histogramFromNativeBuckets(
+          await histogramFromDng({
+            dngUri,
+            roi,
+            paletteSize: DEFAULT_PALETTE_SIZE,
+          }),
+          await maskImage(),
+        ),
       );
   }
-  return async () => {
-    const buckets = await photoHistogramBuckets({
-      photoUri: photo.uri,
-      roi,
-      width: photo.width,
-      height: photo.height,
-      paletteSize: DEFAULT_PALETTE_SIZE,
-    });
-    if (buckets) {
-      return histogramFromNativeBuckets(buckets, await maskImage());
-    }
-    return jpegHistogram(
-      await regionFullResCropBase64(
-        {uri: photo.uri, width: photo.width, height: photo.height},
+  const key = `photo|${photo.uri}|${roiKey}`;
+  return () =>
+    cachedHistogram(key, async () => {
+      const buckets = await photoHistogramBuckets({
+        photoUri: photo.uri,
         roi,
-      ),
-    );
-  };
+        width: photo.width,
+        height: photo.height,
+        paletteSize: DEFAULT_PALETTE_SIZE,
+      });
+      if (buckets) {
+        return histogramFromNativeBuckets(buckets, await maskImage());
+      }
+      return jpegHistogram(
+        await regionFullResCropBase64(
+          {uri: photo.uri, width: photo.width, height: photo.height},
+          roi,
+        ),
+      );
+    });
 };
 
 // Colour variance of a decoded JPEG crop — the shared colour-aware uniformity
@@ -349,6 +392,11 @@ export const CombinedColorScreen = ({
     initialPhoto && !initialState?.reference ? 'crop-ref' : 'review',
   );
   const navigation = useNavigation();
+
+  // Drop memoised ROI histograms when the image session ends — the next session
+  // (a new capture/pick, or re-opening after a save that overwrote this slot)
+  // recomputes fresh, so a reused deterministic filename can't serve a stale one.
+  useEffect(() => clearHistogramCache, []);
 
   const onUseCamera = useCallback(
     () =>
