@@ -63,18 +63,24 @@ export const createColorImageStore = (
     protectedCache.getLocalImage(siteId, depth, kind) ??
     evictableCache.getLocalImage(siteId, depth, kind);
 
-  /** Copy a freshly-captured (or downloaded-for-editing) source file into the
-   *  PROTECTED tier under the deterministic name. Returns the protected uri. */
+  /** Bring a freshly-captured (or downloaded-for-editing) source file into the
+   *  PROTECTED tier under the deterministic name. Returns the protected uri.
+   *  Pass `consume: true` when the source is a disposable file the caller owns
+   *  (a capture temp) so it is moved in rather than copied. */
   const putProtected = (
     siteId: string,
     depth: ColorImageDepth,
     kind: ColorImageKind,
     srcUri: string,
-  ): Promise<string> => protectedCache.put(siteId, depth, kind, srcUri);
+    opts?: {consume?: boolean},
+  ): Promise<string> => protectedCache.put(siteId, depth, kind, srcUri, opts);
 
-  // Move one kind between tiers: copy into `to`, then delete from `from`.
-  // No-op when the source isn't present (returns the dest file if it already
-  // exists there, else null).
+  // Relocate one kind between tiers. Both tier dirs live in the same app
+  // container (same volume), so the consuming put renames the file across them —
+  // atomic, no byte copy. The trailing removeOne is a no-op after a successful
+  // rename (the source is already gone); it only does real work on the copy
+  // fallback (fs seam without move, e.g. tests). No-op when the source isn't
+  // present (returns the dest file if it already exists there, else null).
   const move = async (
     from: ImageTier,
     to: ImageTier,
@@ -86,7 +92,9 @@ export const createColorImageStore = (
     if (!src) {
       return cacheFor(to).getLocalImage(siteId, depth, kind);
     }
-    const dest = await cacheFor(to).put(siteId, depth, kind, src);
+    const dest = await cacheFor(to).put(siteId, depth, kind, src, {
+      consume: true,
+    });
     await cacheFor(from).removeOne(siteId, depth, kind);
     return dest;
   };

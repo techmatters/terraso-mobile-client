@@ -67,6 +67,30 @@ helpers: `putProtectedImage`, `getLocalImage` [protected-wins], `promote`,
 `demote`, `evictColorImages`, `clearUploadedImages`, `deleteColorImage`,
 `loadColorImage`, `listColorImages`, `fileSizeBytes`, `deleteFileSafe`).
 
+## Move fast-path (rename, not copy)
+
+Both tier dirs and the capture temp dir live under the **same app-container
+volume**, so relocating a file we own is a `rename(2)` — atomic, zero byte copy,
+no transient doubling of storage. The cache primitive exposes this via a
+`consume` put:
+
+- `ColorImageCacheFs.move(from, to)` (real impl in `colorImageStore.default.ts`)
+  does `File.move`, falling back to copy+delete if the rename ever fails
+  (e.g. a cross-volume source) so correctness never depends on same-volume.
+- `cache.put(..., {consume: true})` uses `move` when the fs seam provides it,
+  else copies. Non-consuming puts (and all test stubs, which omit `move`) still
+  copy.
+
+Used by (a) **tier promote/demote** — `store.move` does a consuming put, and its
+trailing `removeOne` is a no-op after a successful rename (only does work on the
+copy fallback); and (b) **save-commit** of a fresh capture/pick. Because save is
+now a rename, the commit **cannot fail for lack of space**, which is why the
+out-of-space guard below only has to cover the capture-to-tmp write.
+
+A **re-opened** image's source already IS the committed store file
+(`freshPhoto = false`), so the put short-circuits (`srcUri === dest`) and nothing
+moves or copies.
+
 ## Source of truth — single-source model
 
 The MMKV upload queue is gone. Upload state derives from **file presence** +
@@ -87,6 +111,8 @@ hosting component is mounted" — no coupling to route names/param shapes):
   with `active = hasSession` and `uploaded = {jpeg,raw markers}`. On
   acquire it promotes both kinds Evictable → Protected; on release (unmount /
   `active` false) it demotes the **uploaded** kinds back and runs eviction.
+  Promotion/demotion is a **rename** across tier dirs (same container volume),
+  not a copy+delete — atomic, no byte copy (see Move fast-path).
 - Module-level in-use key set + `isImageInUse` / `getInUseKeys` /
   `subscribeInUse`; the uploader uses it to **defer demotion** of an uploaded
   image that a screen still holds.
@@ -103,10 +129,14 @@ filename meant a re-capture would overwrite a previously-saved image at the same
 2. **Session** (`ColorScreen` mounted, `hasSession`): `useProtectedImage` holds
    the (site,depth) in Protected (promotes a re-opened uploaded image up).
 3. **Save** (`CombinedColorScreen.onSave`): `putProtectedImage(photo.uri →
-   Protected)` for each kind (commits temp/pick/committed source into the store);
-   writes colour fields + ROIs + excluded means; **resets the upload markers**
-   when the image is fresh (`freshPhoto`) so a re-capture over an uploaded slot
-   isn't treated as already-uploaded; then deletes the fresh source copy.
+   Protected)` for each kind commits the source into the store. For a **fresh**
+   source (`freshPhoto` — a capture temp or a pick copy we own) the put
+   **consumes** it: a rename into Protected, not a copy (atomic, no transient
+   doubling — see Move fast-path). Also writes colour fields + ROIs + excluded
+   means; **resets the upload markers** when fresh so a re-capture over an
+   uploaded slot isn't treated as already-uploaded. The explicit source-delete is
+   kept as a no-op backstop (the rename already consumed it; it only deletes on
+   the copy fallback).
 4. **Discard / back** (Option B): deletes the fresh temp/pick copy
    (`freshPhoto`), leaving any previously-saved image + metadata untouched.
 5. **Upload success**: set the marker; demote Protected → Evictable **unless**
@@ -152,6 +182,38 @@ safe for an open image.
   expo) is cleared on each launch (`App.tsx`).
 - A **fresh pick's** `soilColorLoaded`/picker copy is deleted on save/discard
   (the removed upload queue used to do this), so picks don't accumulate.
+- **DNG preview PNGs in `tmp`**: `DngDecoderHybrid.renderPreview` writes an
+  ~18 MB sRGB PNG to `tmp` per call (the big preview `<Image>`, each editor crop,
+  the measurement fallbacks) and iOS only purges `tmp` while the app isn't
+  running — so they piled up in-session (100+ MB observed). Fixed at two levels:
+  each call site deletes its preview right after use (`regionMeasurement.ts`
+  `fullResSource` returns a `cleanup()`; `dngColorAnalysis.measuredLinearFromDngPreview`
+  deletes in `finally`), and a startup sweep (`App.tsx`) removes stale
+  `dng-preview-*.png`.
+
+## Storage pressure & out-of-space handling
+
+<a id="storage-pressure"></a>iOS does **not** evict our caches to rescue a live
+write: it purges `Caches`/`tmp` only when the app is **not running** (the process
+is gone — suspended/backgrounded doesn't count) **and** the device is under
+pressure, and even then wholesale, not to free "just enough". So a capture onto a
+genuinely full device just fails, and our own `evictColorImages()` (keep-last-N)
+is what actually bounds footprint. Two defences, in `diskSpace.ts`:
+
+- **Pre-capture guard** (`ensureCaptureSpace`, called at the top of
+  `PreviewCaptureScreen.onShutter`): read `availableImportantCapacity()` — a new
+  `dng-decoder` native method returning iOS
+  `volumeAvailableCapacityForImportantUsage` (purgeable-inclusive, the number
+  Apple says to gate user saves on) / Android `filesDir.usableSpace`. If below
+  `CAPTURE_SPACE_FLOOR_BYTES` (150 MB; a ProRAW cycle transiently needs ~50 MB and
+  the save is now a free rename), reclaim our evictable bytes and re-check;
+  still-short → refuse with a clear message **before** the user composes. Never
+  blocks when the native read is unavailable (null → ok), so it can't false-block
+  in tests or on an unexpected platform.
+- **Live out-of-space message** (`isOutOfSpaceError`): the capture/`save()` catch
+  blocks recognise a disk-full failure (POSIX ENOSPC, NSCocoa 640, Android "no
+  space") and show the actionable "Not enough storage" alert instead of a raw
+  native error string. This is the backstop for the guard.
 
 ## Backup exclusion (iCloud / Android)
 
@@ -192,19 +254,67 @@ Android subdir name. Only Android-specific code is the backup config plugin
 above. Needs an on-device smoke test (capture via the Android RAW engine → save →
 reopen → re-capture).
 
+## Testing / verification
+
+### Unit (`npm run test:unit -- src/model/rawColor`)
+
+- `colorImageCache.test.ts` — put / evict / clear, plus the **consume→move**
+  fast-path (move used when the seam provides it; copy fallback when it doesn't).
+- `colorImageStore.test.ts` — tier promote / demote / evict across two stub dirs.
+- `diskSpace.test.ts` — the `isOutOfSpaceError` matcher and the
+  `ensureCaptureSpaceWith` policy (ample / unreadable / reclaim-then-pass /
+  still-short). The native read and reclaim are injected, so no native runtime.
+
+### On-device (needs `npm run prebuild` + a native build)
+
+`availableImportantCapacity` and `setExcludedFromBackup` are native — the dev
+**Storage report** button (settings → Developer) logs the per-tier / tmp
+breakdown and is the main observation tool below.
+
+- **Move fast-path (no doubling)** — Capture → Save: the committed file appears
+  in `Documents/color-images` and the tmp capture is gone; "Documents & Data"
+  must **not** transiently spike by ~2× the image. Open a saved+uploaded image
+  then back out: the storage report should show the file *change tiers*
+  (Protected ↔ Evictable), never a duplicate.
+- **Pre-capture guard (Phase 2)** — easiest without actually filling the disk:
+  temporarily raise `CAPTURE_SPACE_FLOOR_BYTES` above current free space. Pressing
+  the shutter should run eviction and then show the "Not enough storage" alert
+  **before** the camera fires. Restore the constant after.
+- **Live out-of-space (Phase 1)** — genuinely fill the device (large files via
+  the Files app), then capture: the catch path should show the same "Not enough
+  storage" alert, not a raw native string. (The matcher itself is unit-tested;
+  this just confirms the wiring.)
+- **iOS cache eviction** — there is **no** user-facing "evict now". The OS purges
+  `Caches`/`tmp` only when the app is **terminated** *and* under storage pressure.
+  To exercise: fill the disk, force-quit the app (swipe up), relaunch — Evictable
+  `color-images` should shrink while Protected survives. The reliable bound is our
+  own launch-time `evictColorImages()` (keep-last-N); the dev settings **Clear**
+  (removes uploaded Evictable only) + the storage report confirm Protected
+  (pending / in-use) survives.
+- **tmp hygiene** — after several captures + measurements, the storage report
+  `tmp` line must not grow with `dng-preview-*.png` (deleted after each use; a
+  startup sweep clears strays). Only `ReactNativeDevBundle.js` is expected in dev.
+- **Backup exclusion** — Xcode → Devices → (app) → Download Container, then
+  `xattr -l Documents/color-images` lists
+  `com.apple.metadata:com_apple_backup_excludeItem`.
+
 ## Key files
 
 - **Added**: `colorImageStore.ts`, `colorImageStore.default.ts`,
-  `colorImageInUse.ts`; `setExcludedFromBackup` in `dng-decoder` (spec + Swift +
-  Kotlin + regenerated glue); `withColorBackupExclusion` in `app.config.ts`.
-- **Changed**: `colorImageCache.ts` (now the single-dir primitive used by the
-  store; `removeOne`, `parseColorImageFileName`, size in the scan),
-  `PreviewCaptureScreen` (capture → temp, commit on save), `CombinedColorScreen`
-  (save/discard/delete via store, marker reset, mask memoisation, cache:'reload'),
-  `ColorScreen` (mount-based protection, per-capture remount key),
-  `colorImageRestore`, `ColorLanding`, `DominantColorEditor`,
-  `SoilImageCacheSection`, `UserSettingsScreen`, `App.tsx`,
-  `soilImageUploader.ts`.
+  `colorImageInUse.ts`, `diskSpace.ts` (out-of-space guard + matcher);
+  `setExcludedFromBackup` + `availableImportantCapacity` in `dng-decoder` (spec +
+  Swift + Kotlin + regenerated glue); `withColorBackupExclusion` in
+  `app.config.ts`.
+- **Changed**: `colorImageCache.ts` (single-dir primitive used by the store;
+  `removeOne`, `parseColorImageFileName`, size in the scan, `move`/`consume`
+  fast-path), `colorImageStore.ts` (consuming tier moves), `PreviewCaptureScreen`
+  (capture → temp, commit on save, pre-capture space guard + out-of-space
+  messages), `CombinedColorScreen` (save/discard/delete via store, consume-on-save
+  rename, marker reset, mask memoisation, cache:'reload'), `regionMeasurement.ts`
+  / `dngColorAnalysis.ts` (DNG preview tmp cleanup), `ColorScreen` (mount-based
+  protection, per-capture remount key), `colorImageRestore`, `ColorLanding`,
+  `DominantColorEditor`, `SoilImageCacheSection`, `UserSettingsScreen`, `App.tsx`
+  (tmp preview sweep), `soilImageUploader.ts`.
 - **Removed**: `soilImageQueue.ts` / `.default.ts` / `.test.ts`,
   `colorImageCache.default.ts`, `SoilImagesSection.tsx`, and the legacy
   `soilColorCaptures` staging path.
@@ -224,8 +334,15 @@ reopen → re-capture).
 - `Documents/color-images` counts toward "Documents & Data" but is backup-excluded
   and holds only un-uploaded + in-use files (naturally small); the uploaded bulk
   lives in purgeable `Caches`.
-- Android backup exclusion + the whole flow need an on-device verification pass.
+- Android backup exclusion + the whole flow need an on-device verification pass,
+  including the pre-capture guard (`availableImportantCapacity` + the low-space
+  alert) and the live out-of-space path.
 - Backup-exclusion effectiveness is verified via the xattr, not a full
   backup/restore cycle.
-- The dev `[rawdbg]`/storage-report scaffolding has been removed; the permanent
-  `ImageManipulator` launch-clear remains.
+- A dev **storage report** is temporarily re-added (`storageReport.ts`, the
+  settings "Storage report" button, a startup log — all flagged
+  `⚠️ PLEASE REMOVE`) to confirm tier/tmp hygiene on device; strip it once
+  validated. The permanent `ImageManipulator` launch-clear and the tmp
+  preview-sweep remain.
+- `CAPTURE_SPACE_FLOOR_BYTES` (150 MB) is a generous, tunable guess; revisit if
+  it false-blocks on real devices.

@@ -49,6 +49,12 @@ import {
   QUALITY_GOOD_COLOR,
 } from 'terraso-mobile-client/model/color/quality';
 import {useUseRawWhenAvailable} from 'terraso-mobile-client/model/rawColor/colorCameraPrefs';
+import {
+  ensureCaptureSpace,
+  isOutOfSpaceError,
+  OUT_OF_SPACE_MESSAGE,
+  OUT_OF_SPACE_TITLE,
+} from 'terraso-mobile-client/model/rawColor/diskSpace';
 import {AppBar} from 'terraso-mobile-client/navigation/components/AppBar';
 import {useNavigation} from 'terraso-mobile-client/navigation/hooks/useNavigation';
 import type {CropResult} from 'terraso-mobile-client/screens/ColorAnalysisScreen/components/ColorCropScreen';
@@ -248,23 +254,42 @@ export const PreviewCaptureScreen = ({
       return;
     }
     setCapturing(true);
+    // Pre-capture space guard: reclaim our own evictable bytes and bail early
+    // with a clear message if the device is still too low, rather than letting
+    // the user compose a shot the capture write can't land (iOS won't free its
+    // caches in time to help a live app — see diskSpace.ts).
+    const space = await ensureCaptureSpace();
+    if (!space.ok) {
+      Alert.alert(OUT_OF_SPACE_TITLE, OUT_OF_SPACE_MESSAGE);
+      setCapturing(false);
+      return;
+    }
     let cap;
     try {
       cap = await cam.capture({
         onCaptured: () => console.log('[previewCapture] CAPTURED'),
       });
     } catch (err) {
-      Alert.alert('Capture failed', String(err));
+      // The capture writes the DNG/JPEG to tmp; a full device fails here.
+      if (isOutOfSpaceError(err)) {
+        Alert.alert(OUT_OF_SPACE_TITLE, OUT_OF_SPACE_MESSAGE);
+      } else {
+        Alert.alert('Capture failed', String(err));
+      }
       setCapturing(false);
       return;
     }
     let saved: {dngUri?: string; jpegUri?: string};
     try {
-      // No dir → the capture's in-place tmp files; we copy them into the
-      // protected store below (before dispose deletes the tmp originals).
+      // No dir → the capture's in-place tmp files; the colour screen commits
+      // them into the protected store (by rename) on Save.
       saved = await cap.save();
     } catch (err) {
-      Alert.alert('Save failed', String(err));
+      if (isOutOfSpaceError(err)) {
+        Alert.alert(OUT_OF_SPACE_TITLE, OUT_OF_SPACE_MESSAGE);
+      } else {
+        Alert.alert('Save failed', String(err));
+      }
       cap.dispose();
       setCapturing(false);
       return;

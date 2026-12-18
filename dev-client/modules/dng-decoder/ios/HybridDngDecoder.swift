@@ -953,4 +953,28 @@ class HybridDngDecoder: HybridDngDecoderSpec {
       return false
     }
   }
+
+  func availableImportantCapacity() throws -> Double {
+    // volumeAvailableCapacityForImportantUsage is the space the OS will grant a
+    // user-initiated ("important") write — it includes purgeable space, so on
+    // APFS it is larger and more honest than the raw free-byte count. Read it
+    // off the Documents dir (same volume as our image tiers).
+    let docs = FileManager.default.urls(
+      for: .documentDirectory, in: .userDomainMask).first
+    guard let url = docs else {
+      return -1
+    }
+    do {
+      let values = try url.resourceValues(
+        forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+      if let bytes = values.volumeAvailableCapacityForImportantUsage {
+        return Double(bytes)
+      }
+      return -1
+    } catch {
+      NSLog("DngDecoder: availableImportantCapacity failed: %@",
+        error.localizedDescription)
+      return -1
+    }
+  }
 }

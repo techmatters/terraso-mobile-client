@@ -91,6 +91,14 @@ const makeFs = () => {
     copy: async (_from, toUri) => {
       files.set(nameOf(toUri), ++clock);
     },
+    move: async (fromUri, toUri) => {
+      files.set(nameOf(toUri), ++clock);
+      // Model a rename: if the source lives in this dir, it's gone afterward.
+      // Cross-dir sources (e.g. a tmp capture) aren't tracked here.
+      if (fromUri.startsWith(dirUri)) {
+        files.delete(nameOf(fromUri));
+      }
+    },
     remove: async uri => {
       files.delete(nameOf(uri));
     },
@@ -125,6 +133,35 @@ describe('createColorImageCache', () => {
     await cache.put('s1', depth, 'jpeg', 'file:///tmp/a.jpg');
     await cache.put('s1', depth, 'jpeg', 'file:///tmp/b.jpg');
     expect(files.size).toBe(1);
+  });
+
+  it('consuming put uses move over copy when the fs seam provides it', async () => {
+    const {fs} = makeFs();
+    const copy = jest.spyOn(fs, 'copy');
+    const move = jest.spyOn(fs, 'move');
+    const cache = createColorImageCache(fs, 10);
+
+    const dest = await cache.put('s1', depth, 'jpeg', 'file:///tmp/cap.jpg', {
+      consume: true,
+    });
+    expect(move).toHaveBeenCalledWith('file:///tmp/cap.jpg', dest);
+    expect(copy).not.toHaveBeenCalled();
+    expect(cache.getLocalImage('s1', depth, 'jpeg')).toBe(dest);
+  });
+
+  it('consuming put falls back to copy when the fs seam has no move', async () => {
+    const {fs} = makeFs();
+    delete (fs as {move?: unknown}).move;
+    const copy = jest.spyOn(fs, 'copy');
+    const cache = createColorImageCache(fs, 10);
+
+    await cache.put('s1', depth, 'jpeg', 'file:///tmp/cap.jpg', {
+      consume: true,
+    });
+    expect(copy).toHaveBeenCalledWith(
+      'file:///tmp/cap.jpg',
+      expect.any(String),
+    );
   });
 
   it('evict keeps the N newest non-pending files', async () => {

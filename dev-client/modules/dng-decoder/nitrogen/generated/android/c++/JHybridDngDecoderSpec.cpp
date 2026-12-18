@@ -210,5 +210,10 @@ namespace margelo::nitro::dngdecoder {
     auto __result = method(_javaPart, jni::make_jstring(path));
     return static_cast<bool>(__result);
   }
+  double JHybridDngDecoderSpec::availableImportantCapacity() {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<double()>("availableImportantCapacity");
+    auto __result = method(_javaPart);
+    return __result;
+  }
 
 } // namespace margelo::nitro::dngdecoder

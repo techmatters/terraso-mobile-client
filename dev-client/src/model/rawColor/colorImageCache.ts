@@ -150,6 +150,11 @@ export interface ColorImageCacheFs {
   list(): CacheFileInfo[];
   /** Copy a source URI to a destination URI inside the cache. */
   copy(fromUri: string, toUri: string): Promise<void>;
+  /** Move/rename a source URI to a destination inside the cache. Optional: when
+   *  present, consuming puts use it instead of copy — an atomic rename when the
+   *  source shares a volume with the cache dir (no byte copy, no transient
+   *  doubling). When absent (e.g. test stubs) the cache falls back to copy. */
+  move?(fromUri: string, toUri: string): Promise<void>;
   /** Delete a file (best-effort / idempotent). */
   remove(uri: string): Promise<void>;
 }
@@ -172,14 +177,19 @@ export const createColorImageCache = (fs: ColorImageCacheFs, keepN: number) => {
     return fs.exists(uri) ? uri : null;
   };
 
-  /** Copy `srcUri` into the cache under the deterministic name (overwriting any
-   *  existing file for that identity) and return the cache URI. A no-op copy
-   *  when the source already IS the cache file. */
+  /** Bring `srcUri` into the cache under the deterministic name (overwriting any
+   *  existing file for that identity) and return the cache URI. A no-op when the
+   *  source already IS the cache file. With `consume: true` the caller is handing
+   *  over a disposable source it owns (a capture temp, a tier file being
+   *  relocated), so we move/rename it in — atomic and free when it shares a
+   *  volume — instead of copying; otherwise (and whenever the fs seam has no
+   *  `move`) we copy and leave the source for the caller to clean up. */
   const put = async (
     siteId: string,
     depth: ColorImageDepth,
     kind: ColorImageKind,
     srcUri: string,
+    opts?: {consume?: boolean},
   ): Promise<string> => {
     fs.ensureDir();
     const dest = uriFor(siteId, depth, kind);
@@ -189,7 +199,11 @@ export const createColorImageCache = (fs: ColorImageCacheFs, keepN: number) => {
     if (fs.exists(dest)) {
       await fs.remove(dest);
     }
-    await fs.copy(srcUri, dest);
+    if (opts?.consume && fs.move) {
+      await fs.move(srcUri, dest);
+    } else {
+      await fs.copy(srcUri, dest);
+    }
     return dest;
   };
 

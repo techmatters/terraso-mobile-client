@@ -66,6 +66,7 @@ namespace margelo::nitro::dngdecoder {
     std::vector<HistogramBucket> decodePhotoRoiHistogram(const std::string& imagePath, const Roi& roi, double paletteSize) override;
     std::string extractDngPreviewJpeg(const std::string& dngPath) override;
     bool setExcludedFromBackup(const std::string& path) override;
+    double availableImportantCapacity() override;
 
   private:
     jni::global_ref<JHybridDngDecoderSpec::JavaPart> _javaPart;

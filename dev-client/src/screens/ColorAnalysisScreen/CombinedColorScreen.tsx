@@ -958,27 +958,32 @@ const CombinedReview = ({
         site_id: pitProps.siteId,
         depthInterval: pitProps.depthInterval.depthInterval,
       });
-      // Copy the full-res capture into the deterministic local cache (§2f), then
-      // queue those cache files for upload. Only when there's an actual image —
-      // a samples-only save (e.g. changing the reference card with no image)
-      // writes the colour fields above but has nothing to store. Ensure both
-      // kinds are in the protected tier under the deterministic name (a capture
-      // is already there → a no-op copy; a picked file is copied in). The upload
-      // marker stays unset until the uploader sends it (single-source model).
+      // Commit the full-res capture into the deterministic local cache (§2f).
+      // Only when there's an actual image — a samples-only save (e.g. changing
+      // the reference card with no image) writes the colour fields above but has
+      // nothing to store. Both kinds land in the protected tier under the
+      // deterministic name. A fresh image's source is a disposable temp we own
+      // (a capture's tmp file, or a pick's picker/soilColorLoaded copy) so we
+      // `consume` it — moved/renamed in, not copied (atomic, no transient
+      // doubling, so this can't fail for lack of space). A re-opened image's
+      // source already IS the committed store file (freshPhoto=false) → no-op.
+      // The upload marker stays unset until the uploader sends it (single-source).
       const depth = pitProps.depthInterval.depthInterval;
       if (photo) {
         const capture = photo;
         const captureDng = dngUri;
         (async () => {
-          await putProtectedImage(pitProps.siteId, depth, 'jpeg', capture.uri);
+          await putProtectedImage(pitProps.siteId, depth, 'jpeg', capture.uri, {
+            consume: !!freshPhoto,
+          });
           if (captureDng) {
-            await putProtectedImage(pitProps.siteId, depth, 'raw', captureDng);
+            await putProtectedImage(pitProps.siteId, depth, 'raw', captureDng, {
+              consume: !!freshPhoto,
+            });
           }
-          // A fresh image's source is an app-cache copy we own — a camera
-          // capture's temp file, or a pick's soilColorLoaded/picker copy. Now
-          // that it's committed to the store, delete it. (A re-opened image's
-          // source already IS the committed store file, so freshPhoto is false
-          // and we leave it.)
+          // Backstop: `consume` already moved the source out on the normal path;
+          // this only does real work if the move fell back to a copy (so the
+          // original temp is still around) — a no-op otherwise.
           if (freshPhoto) {
             deleteFileSafe(capture.uri);
             deleteFileSafe(captureDng);

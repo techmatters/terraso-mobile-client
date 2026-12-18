@@ -265,6 +265,20 @@ class HybridDngDecoder : HybridDngDecoderSpec() {
     // no-op here.
     override fun setExcludedFromBackup(path: String): Boolean = true
 
+    // Free space the OS will grant for a capture, in bytes. No Android analog of
+    // iOS's volumeAvailableCapacityForImportantUsage; filesDir.usableSpace is the
+    // closest honest number (bytes available to this app on its data volume).
+    // Returns -1 if the context/dir is unavailable so JS skips the guard.
+    override fun availableImportantCapacity(): Double {
+        val dir = NitroModules.applicationContext?.filesDir ?: return -1.0
+        return try {
+            dir.usableSpace.toDouble()
+        } catch (e: Exception) {
+            Log.w("DngDecoder", "availableImportantCapacity failed", e)
+            -1.0
+        }
+    }
+
     override fun decodeDngRois(dngPath: String, rois: Array<Roi>): Array<LinearRgb> {
         val flat = IntArray(rois.size * 4)
         for (i in rois.indices) {

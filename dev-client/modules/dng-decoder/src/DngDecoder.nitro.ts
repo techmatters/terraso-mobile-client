@@ -198,4 +198,16 @@ export interface DngDecoder
    * build time, not a runtime per-file API).
    */
   setExcludedFromBackup(path: string): boolean;
+
+  /**
+   * Bytes the OS will grant an "important" write right now — i.e. free space
+   * including what it can reclaim on demand. iOS returns
+   * `volumeAvailableCapacityForImportantUsage` (the number Apple says to gate
+   * user-initiated saves on; larger and more honest than raw free space on
+   * APFS). Android returns the app files dir's `usableSpace`. Used by the
+   * colour capture flow's pre-capture space guard to refuse early (and show an
+   * actionable message) when a capture couldn't be saved. Returns a double for
+   * JS-number range; -1 if the value can't be read.
+   */
+  availableImportantCapacity(): number;
 }

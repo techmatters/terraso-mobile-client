@@ -96,6 +96,22 @@ const makeCacheFs = (
   copy: async (fromUri, toUri) => {
     await new File(fromUri).copy(new File(toUri));
   },
+  move: async (fromUri, toUri) => {
+    try {
+      // Atomic rename — source and dest share the app-container volume, so this
+      // costs no bytes and never transiently doubles storage.
+      await new File(fromUri).move(new File(toUri));
+    } catch {
+      // Cross-volume or unsupported — fall back to copy + best-effort delete so
+      // the operation still completes (just without the rename win).
+      await new File(fromUri).copy(new File(toUri));
+      try {
+        new File(fromUri).delete();
+      } catch {
+        // source already gone / best effort
+      }
+    }
+  },
   remove: async uri => {
     const file = new File(uri);
     if (file.exists) {
@@ -125,14 +141,18 @@ if (protectedDir.exists) {
   excludeFromBackup(protectedDir.uri);
 }
 
-/** Copy a freshly-captured (or picked/downloaded) source file into the protected
- *  tier under the deterministic name. Returns the protected uri. */
+/** Bring a freshly-captured (or picked/downloaded) source file into the
+ *  protected tier under the deterministic name. Returns the protected uri. Pass
+ *  `consume: true` when the source is a disposable file the caller owns (a
+ *  capture temp) so it is moved/renamed in rather than copied. */
 export const putProtectedImage = (
   siteId: string,
   depth: ColorImageDepth,
   kind: ColorImageKind,
   srcUri: string,
-): Promise<string> => colorImageStore.putProtected(siteId, depth, kind, srcUri);
+  opts?: {consume?: boolean},
+): Promise<string> =>
+  colorImageStore.putProtected(siteId, depth, kind, srcUri, opts);
 
 /**
  * Keep-last-N eviction of the evictable tier, protecting nothing extra (all

@@ -75,6 +75,10 @@ abstract class HybridDngDecoderSpec: HybridObject() {
   @DoNotStrip
   @Keep
   abstract fun setExcludedFromBackup(path: String): Boolean
+  
+  @DoNotStrip
+  @Keep
+  abstract fun availableImportantCapacity(): Double
 
   // Default implementation of `HybridObject.toString()`
   override fun toString(): String {

@@ -34,6 +34,15 @@ const makeFs = (dirUri: string) => {
     copy: async (_from, toUri) => {
       files.set(nameOf(toUri), ++clock);
     },
+    move: async (fromUri, toUri) => {
+      files.set(nameOf(toUri), ++clock);
+      // Real moves are a single cross-dir rename; the stub fs is per-directory,
+      // so it can only drop the source when it lives in this same dir. The
+      // store's trailing removeOne cleans up the other tier's copy.
+      if (fromUri.startsWith(dirUri)) {
+        files.delete(nameOf(fromUri));
+      }
+    },
     remove: async uri => {
       files.delete(nameOf(uri));
     },
