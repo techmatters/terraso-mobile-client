@@ -78,6 +78,8 @@ const ENV_CONFIG = {
   DEBUG_ENABLED: process.env.DEBUG_ENABLED,
   SYNC_DEBUG_ENABLED: process.env.SYNC_DEBUG_ENABLED,
   ALWAYS_SHOW_WELCOME: process.env.ALWAYS_SHOW_WELCOME,
+  // Enables the test-only sign-in link used by the Maestro E2E flows (dev builds only); see e2e/README.md.
+  E2E_ENABLED: process.env.E2E_ENABLED,
   // Cloudflare Worker for feature flags (session recording config, etc.)
   FEATURE_FLAG_URL: process.env.FEATURE_FLAG_URL,
   FEATURE_FLAG_SECRET: process.env.FEATURE_FLAG_SECRET,

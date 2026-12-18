@@ -2,11 +2,11 @@
 
 Smoke tests that drive the real app on an iOS simulator or Android emulator, using [Maestro](https://docs.maestro.dev). Each test is a YAML "flow" in this directory. The same flows run on both platforms.
 
-Status: early setup. Sign-in and offline support are not built yet, so flows can only cover screens reachable while signed out.
+Status: early setup. Flows run on dev builds only, and don't cover offline use yet.
 
 ## Install
 
-`npm run e2e` (see [Run](#run)) installs Maestro on first use, and switches to the new version after someone bumps it. To install without running tests, from the repo root:
+`npm run e2e` (see [Run](#run)) installs Maestro on first use, and switches to the new Maestro version after someone bumps it. To install without running tests, from the repo root:
 
 ```sh
 make install-maestro
@@ -35,6 +35,24 @@ Bump monthly, or along with the team's dependency updates. Maestro doesn't flag 
 2. In [scripts/install-maestro](../scripts/install-maestro), set `MAESTRO_VERSION` to the new version and `MAESTRO_SHA256` to the hash listed for `maestro.zip`.
 3. Run `npm run e2e`. It installs the new version, then runs the flows. If they pass, commit. Teammates get the new version on their next `npm run e2e`.
 
+### Set up sign-in
+
+LandPKS only offers Google, Microsoft and Apple sign-in, which block automated sign-ins. So flows sign in through a test-only link, `org.terraso.landpks://e2e-login?rtoken=<refresh token>`. The app trades the token for fresh ones the same way it does when a real user's session renews. The app ignores the link except in dev builds run with `E2E_ENABLED=true`, so store builds can't act on it.
+
+**Each flow signs in as a new user that only it uses.** Before starting the app, the flow asks the backend for a new, empty user (`POST /e2e/users`) and gets back a short-lived refresh token for the link. Flows can't change each other's data, so they pass in any order. The backend deletes these users after 24 hours. See terraso-backend's `docs/e2e_test_users.md`.
+
+This only works against a **local backend**: the backend only offers test users when it runs with `ENV=development` and `E2E_FACTORY_SECRET` set, and the flows must send the same secret. Staging and production don't offer them at all. Once per developer:
+
+1. From `dev-client`, run:
+   ```sh
+   npm run e2e:setup
+   ```
+   It makes a random `E2E_FACTORY_SECRET` and adds it to both `~/secrets/terraso-backend/.env` and `~/secrets/terraso-mobile-client/.env` (or copies it from one to the other if only one has it), and sets `E2E_ENABLED=true` in the app's. It never prints the secret, and is safe to re-run.
+2. Restart what it tells you to: the backend reads the secret, and Metro reads `E2E_ENABLED`, only when they start.
+3. Check that `TERRASO_BACKEND` in `~/secrets/terraso-mobile-client/.env` points at your local backend at an address this computer can reach too (e.g. your LAN IP, not the Android emulator's `10.0.2.2`), since flows create users from this computer, not the device.
+
+The secret only guards your local backend, and only ever needs to match between your two secrets files, so each developer has their own. Still, treat it like a password: don't paste it in chat, issues or commits, and don't reuse a real password for it. `npm run e2e` keeps it and the test users' tokens out of the terminal, and blanks them from Maestro's debug logs after each run.
+
 ## Run
 
 **Each flow wipes the LandPKS app's data on the device first** (you'll be signed out, and anything not yet synced is lost). Use a simulator or emulator you don't mind resetting.
@@ -44,19 +62,19 @@ Bump monthly, or along with the team's dependency updates. Maestro doesn't flag 
 3. From `dev-client`:
    ```sh
    npm run e2e                                  # all flows
-   npm run e2e -- e2e/launch.yaml               # one flow
+   npm run e2e -- e2e/welcome-and-login.yaml    # one flow
    npm run e2e -- --platform ios e2e/           # only on the iOS simulator (or android)
    npm run e2e -- --device <id> e2e/            # a specific simulator/emulator
    ```
 
    If no device of the requested platform is running, Maestro waits and starts on the first one that boots rather than failing.
 
-[scripts/e2e](../scripts/e2e) checks that Metro is running and Maestro Studio isn't, points Android devices' port 8081 at Metro (`adb reverse`), and tells the flows Metro's address. They need it because clearing the app's data also makes the dev build forget where Metro is. Anything after `--` goes to `maestro test`. If you pass anything, also name the flows to run (a file, or `e2e/` for all); otherwise Maestro fails with `Missing required parameter: '<flowFiles>'`.
+[scripts/e2e](../scripts/e2e) loads `~/secrets/terraso-mobile-client/.env`, checks that Metro is running and Maestro Studio isn't, points Android devices' port 8081 at Metro (`adb reverse`), and tells the flows Metro's address. They need it because clearing the app's data also makes the dev build forget where Metro is. Anything after `--` goes to `maestro test`. If you pass anything, also name the flows to run (a file, or `e2e/` for all); otherwise Maestro fails with `Missing required parameter: '<flowFiles>'`.
 
 **Reading the result:**
 
 - Running one flow shows each step: ✅ passed, ❌ failed, 🔲 not run. If every step stays 🔲, the run never started; the reason is in `maestro.log` in the debug folder Maestro prints at the end.
-- Running several flows (e.g. plain `npm run e2e`) shows only one line per flow, like `[Failed] launch (21s) (Assertion is false: ...)`. To see the steps of a failed flow, re-run it alone: `npm run e2e -- e2e/launch.yaml`.
+- Running several flows (e.g. plain `npm run e2e`) shows only one line per flow, like `[Failed] welcome-and-login (28s) (Assertion is false: ...)`. To see the steps of a failed flow, re-run it alone: `npm run e2e -- e2e/welcome-and-login.yaml`.
 
 `maestro studio` opens an interactive browser UI for inspecting elements and trying commands, which helps when writing a flow.
 
@@ -70,6 +88,19 @@ Bump monthly, or along with the team's dependency updates. Maestro doesn't flag 
 
 - **Select elements by `testID`** (`id: login-screen`). Maestro matches React Native's `testID` on both platforms. If an element has no `testID`, add one in the app rather than matching on visible text: text changes with the device language and copy edits.
 - **Wait for elements, not time.** Use `assertVisible` or `extendedWaitUntil` for things that load; avoid fixed delays.
-- **Start every flow with `runFlow: subflows/start-fresh.yaml`**, or a subflow that runs it, so each flow passes on its own and in any order. Maestro doesn't reset the app between flows. Don't use `launchApp: {clearState: true}` instead: on a dev build it doesn't reconnect to Metro. Cleared state means the welcome screen shows first.
+- **Start every flow with `runFlow: subflows/start-fresh.yaml`**, or a subflow that runs it (for a signed-in user, `runFlow: subflows/sign-in-as-test-user.yaml`, which skips the welcome and login screens and ends on the Sites screen; `welcome-and-login.yaml` covers those screens), so each flow passes on its own and in any order. (`runScript: subflows/create-test-user.js` may come first, as in `welcome-and-login.yaml`, so a backend problem fails the flow before the app opens.) Maestro doesn't reset the app between flows. Don't use `launchApp: {clearState: true}` instead: on a dev build it doesn't reconnect to Metro. Cleared state means the welcome screen shows first.
+- **Give the test user its starting data with a script in `starting-data/`**, rather than tapping through the app to create it. Pass the script's name to `subflows/sign-in-as-test-user.yaml` as `STARTING_DATA` (e.g. `ten-sites`: 10 sites, enough for the sites list to scroll); the comment at the top of that file shows how. See [Adding starting data](#adding-starting-data) to make a new one.
 - **Keep the device language set to English.** `subflows/start-fresh.yaml` dismisses the Expo developer menu by its English text ("Continue", "Close"). That menu is Expo's, so we can't add `testID`s to it.
 - **Don't use Maestro Cloud** (`maestro cloud`, `maestro login`): it uploads the app build to Maestro's servers.
+
+### Adding starting data
+
+Starting-data scripts run on this computer after the test user is created and before the app signs in, so the app downloads the data on its first sync. To add one, e.g. `one-project`:
+
+1. Add `starting-data/one-project.js`. Copy [ten-sites.js](starting-data/ten-sites.js) as a starting point. A script can use:
+   - `MAESTRO_E2E_BACKEND_URL`, the backend's address, and `output.testUser.accessToken`, to call the GraphQL API (`/graphql/`) as the test user. Create data through the same mutations the app uses, so it looks like data a user made.
+   - Maestro's `http.post` and `json`.
+
+   Throw an `Error` if the backend reports a failure, so the flow stops with that message instead of failing later on a missing screen element.
+2. In [subflows/sign-in-as-test-user.yaml](subflows/sign-in-as-test-user.yaml), copy the `ten-sites` block and change both mentions of the name. Maestro needs every script's path when it reads a flow, so it can't build the path from `STARTING_DATA`. A name with no block fails with "No starting data named …".
+3. Use it in a flow with `STARTING_DATA: one-project`, and run that flow.

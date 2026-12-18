@@ -83,6 +83,7 @@ export const CreateSiteForm = ({
       <SafeScrollView>
         <Column p="md">
           <FormTextField<FormState>
+            testID="create-site-name"
             name="name"
             maxLength={SITE_NAME_MAX_LENGTH}
             placeholder={t('site.create.name_label')}
@@ -159,6 +160,7 @@ export const CreateSiteForm = ({
             disabled={isSubmitting || !isValid}
             size="lg"
             label={t('general.create')}
+            testID="create-site-submit"
           />
         </View>
       </SafeScrollView>

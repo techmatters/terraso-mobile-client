@@ -31,11 +31,13 @@ type Props = {
   children: React.ReactNode;
   AppBar?: React.ReactNode;
   BottomNavigation?: null;
+  testID?: string;
 };
 
 export const ScreenScaffold = ({
   children,
   AppBar: PropsAppBar = <AppBar />,
+  testID,
 }: Props) => {
   const [appBarHeight, setAppBarHeight] = useState<number | undefined>(
     undefined,
@@ -60,7 +62,7 @@ export const ScreenScaffold = ({
         {backgroundColor: theme.colors.primary.dark},
       ]}>
       <StatusBar barStyle="light-content" />
-      <Column backgroundColor="primary.contrast" flex={1}>
+      <Column backgroundColor="primary.contrast" flex={1} testID={testID}>
         <View onLayout={onLayout}>{PropsAppBar}</View>
         <RestrictByFlag flag="FF_testing">
           <SyncContent />

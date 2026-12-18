@@ -32,6 +32,7 @@ export type OutlinedButtonProps = {
   rightIcon?: IconName;
   disabled?: boolean;
   onPress?: PressableProps['onPress'];
+  testID?: string;
 };
 
 export const OutlinedButton = ({
@@ -40,6 +41,7 @@ export const OutlinedButton = ({
   rightIcon,
   disabled,
   onPress,
+  testID,
 }: OutlinedButtonProps) => {
   return (
     <BaseButton
@@ -51,6 +53,7 @@ export const OutlinedButton = ({
       contentStyles={CONTENT_STYLES}
       disabled={disabled}
       onPress={onPress}
+      testID={testID}
     />
   );
 };

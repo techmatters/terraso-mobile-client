@@ -27,4 +27,6 @@ If you hit a new problem and find a reliable fix that teammates are likely to hi
 - Before writing a selector, find the element's real `testID` in the source (`grep -rn 'testID="..."' src/`) or in the live UI (`maestro hierarchy`). Don't guess.
 - When an element needs a `testID`, add it in the app code as part of the same change, and say so in your recap.
 - Run each new or changed flow at least once on the device before calling it done, and report the result. If you could only run it on one platform, say which.
-- **Never sign in with the user's personal accounts.** Until test-user sign-in exists, flows stop at the login screen.
+- **Never sign in with the user's personal accounts.** Flows sign in only through `subflows/sign-in-as-test-user.yaml`.
+- **Never read, print or ask for `E2E_FACTORY_SECRET` or the test users' tokens**, and don't call the backend's `/e2e/users` yourself outside a flow. Don't read `~/secrets/**`, and don't run `npm run e2e:setup` yourself (it edits the secrets files); ask the user to. If creating the test user or signing in fails, show the user the flow's error message and point them to the README's "Set up sign-in" section.
+- When a flow needs existing data, add or reuse a script in `e2e/starting-data/` (see the README's "Writing flows"), rather than tapping through the app to create it.

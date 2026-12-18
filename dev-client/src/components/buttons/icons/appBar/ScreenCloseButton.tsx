@@ -21,7 +21,7 @@ import {ScreenBackButton} from 'terraso-mobile-client/components/buttons/icons/a
 
 type Props = {testID?: string};
 
-export const ScreenCloseButton = ({testID}: Props) => {
+export const ScreenCloseButton = ({testID = 'screen-close-button'}: Props) => {
   const {t} = useTranslation();
   return (
     <ScreenBackButton

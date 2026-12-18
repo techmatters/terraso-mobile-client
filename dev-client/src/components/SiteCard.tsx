@@ -62,6 +62,7 @@ export const SiteCard = ({
 
   return (
     <Card
+      testID={isPopover ? 'site-callout' : 'site-card'}
       Header={
         <Heading variant="h6" color="primary.main" flex={1}>
           {site.name}

@@ -40,6 +40,7 @@ import {enableFreeze} from 'react-native-screens';
 import {AppContent} from 'terraso-mobile-client/app/AppContent';
 import {AppWrappers} from 'terraso-mobile-client/app/AppWrappers';
 import {DevKeepAwake} from 'terraso-mobile-client/app/DevKeepAwake';
+import {E2ESignInLink} from 'terraso-mobile-client/app/E2ESignInLink';
 import {wrapSentry} from 'terraso-mobile-client/app/Sentry';
 import {APP_CONFIG} from 'terraso-mobile-client/config';
 import {createStore} from 'terraso-mobile-client/store';
@@ -112,6 +113,7 @@ const App = () => {
   return (
     <AppWrappers store={store}>
       <DevKeepAwake />
+      <E2ESignInLink />
       <AppContent />
     </AppWrappers>
   );
