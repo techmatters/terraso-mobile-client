@@ -1,0 +1,32 @@
+# Smoke test: from a fresh install, the app shows the welcome screen, then the login screen with its sign-in buttons, and a test user can sign in and reach the Sites screen.
+# Takes the route a real user takes, opening the sign-in link from the login screen. Other flows use subflows/sign-in-as-test-user.yaml, which skips these screens to save time, so this is the only flow that covers them.
+appId: org.terraso.landpks
+---
+- runScript: subflows/create-test-user.js
+- runFlow: subflows/start-fresh.yaml
+- extendedWaitUntil:
+    visible:
+      id: welcome-screen
+    timeout: 90000
+- tapOn:
+    id: welcome-get-started
+- extendedWaitUntil:
+    visible:
+      id: login-screen
+    timeout: 15000
+# The buttons replace an offline notice once the app confirms it's online, which can take a moment.
+- extendedWaitUntil:
+    visible:
+      id: login-google
+    timeout: 15000
+- assertVisible:
+    id: login-microsoft
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: login-apple
+- runFlow: subflows/use-sign-in-link.yaml
+- assertVisible:
+    id: sites-screen

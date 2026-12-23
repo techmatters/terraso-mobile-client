@@ -36,4 +36,18 @@ module.exports = {
       },
     ],
   },
+  overrides: [
+    {
+      // Maestro runs these on the computer during E2E flows, and provides these globals (plus MAESTRO_-prefixed env vars, checked with typeof).
+      files: ['e2e/**/*.js'],
+      globals: {
+        http: 'readonly',
+        json: 'readonly',
+        output: 'writable',
+        MAESTRO_E2E_BACKEND_URL: 'readonly',
+        MAESTRO_E2E_FACTORY_SECRET: 'readonly',
+        MAESTRO_FILENAME: 'readonly',
+      },
+    },
+  ],
 };

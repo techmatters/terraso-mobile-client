@@ -242,6 +242,7 @@ exports[`renders correctly 1`] = `
                                         "top": 0,
                                       }
                                     }
+                                    gestureTestID="screen-close-button"
                                     handlerTag={1}
                                     hasLongPressHandler={false}
                                     hitSlop={
@@ -282,6 +283,7 @@ exports[`renders correctly 1`] = `
                                     }
                                     tapAnimationInDuration={50}
                                     tapAnimationOutDuration={100}
+                                    testID="screen-close-button"
                                     testOnly_onPress={[Function]}
                                     underlayColor="transparent"
                                   >
@@ -506,7 +508,7 @@ exports[`renders correctly 1`] = `
                                                     "writingDirection": "ltr",
                                                   }
                                                 }
-                                                testID="text-input-flat-label-active"
+                                                testID="create-site-name-label-active"
                                               >
                                                 Site name *
                                               </Text>
@@ -544,7 +546,7 @@ exports[`renders correctly 1`] = `
                                                     "writingDirection": "ltr",
                                                   }
                                                 }
-                                                testID="text-input-flat-label-inactive"
+                                                testID="create-site-name-label-inactive"
                                               >
                                                 Site name *
                                               </Text>
@@ -597,7 +599,7 @@ exports[`renders correctly 1`] = `
                                               undefined,
                                             ]
                                           }
-                                          testID="text-input-flat"
+                                          testID="create-site-name"
                                           underlineColorAndroid="transparent"
                                           value=""
                                         />
@@ -2379,6 +2381,7 @@ exports[`renders correctly 1`] = `
                                         "top": 0,
                                       }
                                     }
+                                    gestureTestID="create-site-submit"
                                     handlerTag={4}
                                     hasLongPressHandler={false}
                                     hitSlop={
@@ -2409,6 +2412,7 @@ exports[`renders correctly 1`] = `
                                     }
                                     tapAnimationInDuration={50}
                                     tapAnimationOutDuration={100}
+                                    testID="create-site-submit"
                                     testOnly_onPress={[Function]}
                                     testOnly_onPressIn={[Function]}
                                     testOnly_onPressOut={[Function]}

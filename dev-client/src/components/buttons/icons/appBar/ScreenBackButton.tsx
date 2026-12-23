@@ -27,7 +27,7 @@ type Props = {icon?: IconName; accessibilityLabel?: string; testID?: string};
 export const ScreenBackButton = ({
   icon = 'arrow-back',
   accessibilityLabel,
-  testID,
+  testID = 'screen-back-button',
 }: Props) => {
   const {t} = useTranslation();
   const navigation = useNavigation();

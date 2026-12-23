@@ -34,6 +34,7 @@ export type CreateSiteButtonProps = {
   variant?: 'contained' | 'outlined';
   showIcon?: boolean;
   size?: 'sm' | 'md' | 'lg';
+  testID?: string;
 };
 
 export const CreateSiteButton = ({
@@ -46,6 +47,7 @@ export const CreateSiteButton = ({
   variant = 'outlined',
   showIcon = false,
   size,
+  testID,
 }: CreateSiteButtonProps) => {
   const {t} = useTranslation();
 
@@ -70,6 +72,7 @@ export const CreateSiteButton = ({
         label={buttonLabel}
         disabled={disabled}
         onPress={onCreate}
+        testID={testID}
       />
     );
   }
@@ -81,6 +84,7 @@ export const CreateSiteButton = ({
       disabled={disabled}
       onPress={onCreate}
       size={size}
+      testID={testID}
     />
   );
 };

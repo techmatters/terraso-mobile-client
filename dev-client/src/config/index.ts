@@ -103,6 +103,7 @@ export const APP_CONFIG = {
   featureFlagSecret: ENV_CONFIG.FEATURE_FLAG_SECRET,
   debugEnabled: ENV_CONFIG.DEBUG_ENABLED === 'true',
   alwaysShowWelcome: ENV_CONFIG.ALWAYS_SHOW_WELCOME === 'true',
+  e2eEnabled: ENV_CONFIG.E2E_ENABLED === 'true',
   welcomeContentHash,
 } as const;
 
