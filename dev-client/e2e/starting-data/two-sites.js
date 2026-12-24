@@ -36,15 +36,30 @@ const graphql = (what, query, variables) => {
     });
   } catch {
     // The error itself would include the backend's address, which comes from the secrets file.
-    throw new Error('Creating the starting ' + what + " failed: can't reach the backend at TERRASO_BACKEND.");
+    throw new Error(
+      'Creating the starting ' +
+        what +
+        " failed: can't reach the backend at TERRASO_BACKEND.",
+    );
   }
   // Checked before parsing, since an error page isn't JSON.
   if (response.status !== 200) {
-    throw new Error('Creating the starting ' + what + ' failed with HTTP ' + response.status + '.');
+    throw new Error(
+      'Creating the starting ' +
+        what +
+        ' failed with HTTP ' +
+        response.status +
+        '.',
+    );
   }
   const result = json(response.body);
   if (result.errors) {
-    throw new Error('Creating the starting ' + what + ' failed: ' + JSON.stringify(result.errors));
+    throw new Error(
+      'Creating the starting ' +
+        what +
+        ' failed: ' +
+        JSON.stringify(result.errors),
+    );
   }
   return result.data;
 };
@@ -65,8 +80,15 @@ const siteToAdd = site('E2E site to add', 0);
 const push = graphql('sites', PUSH_SITES, {
   input: {siteEntries: [siteToAdd, site('E2E other site', 0.01)]},
 }).pushUserData;
-const failed = push.siteResults ? push.siteResults.filter(entry => entry.result.__typename !== 'SitePushEntrySuccess') : [];
+const failed = push.siteResults
+  ? push.siteResults.filter(
+      entry => entry.result.__typename !== 'SitePushEntrySuccess',
+    )
+  : [];
 if (push.errors || failed.length > 0) {
-  throw new Error('Creating the starting sites failed: ' + JSON.stringify(push.errors || failed));
+  throw new Error(
+    'Creating the starting sites failed: ' +
+      JSON.stringify(push.errors || failed),
+  );
 }
 output.siteToAddId = siteToAdd.siteId;

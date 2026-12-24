@@ -51,19 +51,34 @@ try {
       'Content-Type': 'application/json',
       Authorization: 'Bearer ' + output.testUser.accessToken,
     },
-    body: JSON.stringify({query: PUSH_SITES, variables: {input: {siteEntries}}}),
+    body: JSON.stringify({
+      query: PUSH_SITES,
+      variables: {input: {siteEntries}},
+    }),
   });
 } catch {
   // The error itself would include the backend's address, which comes from the secrets file.
-  throw new Error("Creating the starting sites failed: can't reach the backend at TERRASO_BACKEND.");
+  throw new Error(
+    "Creating the starting sites failed: can't reach the backend at TERRASO_BACKEND.",
+  );
 }
 // Checked before parsing, since an error page isn't JSON.
 if (response.status !== 200) {
-  throw new Error('Creating the starting sites failed with HTTP ' + response.status + '.');
+  throw new Error(
+    'Creating the starting sites failed with HTTP ' + response.status + '.',
+  );
 }
 const result = json(response.body);
 const push = result.data && result.data.pushUserData;
-const failed = push && push.siteResults ? push.siteResults.filter(entry => entry.result.__typename !== 'SitePushEntrySuccess') : [];
+const failed =
+  push && push.siteResults
+    ? push.siteResults.filter(
+        entry => entry.result.__typename !== 'SitePushEntrySuccess',
+      )
+    : [];
 if (!push || push.errors || failed.length > 0) {
-  throw new Error('Creating the starting sites failed: ' + JSON.stringify(result.errors || (push && (push.errors || failed))));
+  throw new Error(
+    'Creating the starting sites failed: ' +
+      JSON.stringify(result.errors || (push && (push.errors || failed))),
+  );
 }

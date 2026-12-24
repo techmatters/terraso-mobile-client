@@ -44,15 +44,30 @@ const graphql = (what, query, variables) => {
     });
   } catch {
     // The error itself would include the backend's address, which comes from the secrets file.
-    throw new Error('Creating the starting ' + what + " failed: can't reach the backend at TERRASO_BACKEND.");
+    throw new Error(
+      'Creating the starting ' +
+        what +
+        " failed: can't reach the backend at TERRASO_BACKEND.",
+    );
   }
   // Checked before parsing, since an error page isn't JSON.
   if (response.status !== 200) {
-    throw new Error('Creating the starting ' + what + ' failed with HTTP ' + response.status + '.');
+    throw new Error(
+      'Creating the starting ' +
+        what +
+        ' failed with HTTP ' +
+        response.status +
+        '.',
+    );
   }
   const result = json(response.body);
   if (result.errors) {
-    throw new Error('Creating the starting ' + what + ' failed: ' + JSON.stringify(result.errors));
+    throw new Error(
+      'Creating the starting ' +
+        what +
+        ' failed: ' +
+        JSON.stringify(result.errors),
+    );
   }
   return result.data;
 };
@@ -71,15 +86,31 @@ const site = (name, latitudeOffset, projectId) => ({
 });
 
 // Same fields the app's create-project form sends.
-const added = graphql('project', ADD_PROJECT, {input: {name: 'E2E project', description: '', privacy: 'PRIVATE'}}).addProject;
+const added = graphql('project', ADD_PROJECT, {
+  input: {name: 'E2E project', description: '', privacy: 'PRIVATE'},
+}).addProject;
 if (added.errors || !added.project) {
-  throw new Error('Creating the starting project failed: ' + JSON.stringify(added.errors));
+  throw new Error(
+    'Creating the starting project failed: ' + JSON.stringify(added.errors),
+  );
 }
 
 const push = graphql('sites', PUSH_SITES, {
-  input: {siteEntries: [site('E2E project site', 0, added.project.id), site('E2E site', 0.01)]},
+  input: {
+    siteEntries: [
+      site('E2E project site', 0, added.project.id),
+      site('E2E site', 0.01),
+    ],
+  },
 }).pushUserData;
-const failed = push.siteResults ? push.siteResults.filter(entry => entry.result.__typename !== 'SitePushEntrySuccess') : [];
+const failed = push.siteResults
+  ? push.siteResults.filter(
+      entry => entry.result.__typename !== 'SitePushEntrySuccess',
+    )
+  : [];
 if (push.errors || failed.length > 0) {
-  throw new Error('Creating the starting sites failed: ' + JSON.stringify(push.errors || failed));
+  throw new Error(
+    'Creating the starting sites failed: ' +
+      JSON.stringify(push.errors || failed),
+  );
 }
