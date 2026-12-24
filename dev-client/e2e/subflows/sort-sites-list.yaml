@@ -11,11 +11,20 @@ appId: org.terraso.landpks
     visible:
       id: site-sort-select-option-nameAsc
     timeout: 5000
+# Checks "visible" rather than "notVisible": a notVisible check on an element that's on screen waits several seconds before giving up, and the option is usually on screen.
+- evalScript: ${output.sortOptionTapped = false}
+- runFlow:
+    when:
+      visible:
+        id: site-sort-select-option-${SORT}
+    commands:
+      - tapOn:
+          id: site-sort-select-option-${SORT}
+      - evalScript: ${output.sortOptionTapped = true}
 # On small screens the last options start below the options sheet's fold. Scrolled from the sheet's first option, since Maestro's scrollUntilVisible swipes the middle of the screen, which is above the sheet.
 - runFlow:
     when:
-      notVisible:
-        id: site-sort-select-option-${SORT}
+      true: ${!output.sortOptionTapped}
     commands:
       - swipe:
           from:
@@ -23,8 +32,8 @@ appId: org.terraso.landpks
           direction: UP
       - waitForAnimationToEnd:
           timeout: 3000
-- tapOn:
-    id: site-sort-select-option-${SORT}
+      - tapOn:
+          id: site-sort-select-option-${SORT}
 - tapOn:
     id: list-filter-apply
 - extendedWaitUntil:
