@@ -8,12 +8,30 @@ appId: org.terraso.landpks
 ---
 # Before starting the app, so a backend problem fails the flow right away.
 - runScript: create-test-user.js
-# One block per script in e2e/starting-data: Maestro needs script paths when it reads a flow, so the path can't come from STARTING_DATA.
+# One block per script in e2e/starting-data. They run before the app starts, so it downloads their data on its first sync. Maestro needs script paths when it reads a flow, so the path can't come from STARTING_DATA.
 - runFlow:
     when:
       true: ${typeof STARTING_DATA !== 'undefined' && STARTING_DATA === 'ten-sites'}
     commands:
       - runScript: ../starting-data/ten-sites.js
+      - evalScript: ${output.startingData = STARTING_DATA}
+- runFlow:
+    when:
+      true: ${typeof STARTING_DATA !== 'undefined' && STARTING_DATA === 'project-and-sites'}
+    commands:
+      - runScript: ../starting-data/project-and-sites.js
+      - evalScript: ${output.startingData = STARTING_DATA}
+- runFlow:
+    when:
+      true: ${typeof STARTING_DATA !== 'undefined' && STARTING_DATA === 'sort-sites'}
+    commands:
+      - runScript: ../starting-data/sort-sites.js
+      - evalScript: ${output.startingData = STARTING_DATA}
+- runFlow:
+    when:
+      true: ${typeof STARTING_DATA !== 'undefined' && STARTING_DATA === 'two-sites'}
+    commands:
+      - runScript: ../starting-data/two-sites.js
       - evalScript: ${output.startingData = STARTING_DATA}
 # Fails clearly when STARTING_DATA matched no block above, e.g. a typo.
 - evalScript: ${(function () { if (typeof STARTING_DATA !== 'undefined' && STARTING_DATA && output.startingData !== STARTING_DATA) { throw new Error('No starting data named "' + STARTING_DATA + '". Add a block for it in subflows/sign-in-as-test-user.yaml; see e2e/README.md.'); } })()}

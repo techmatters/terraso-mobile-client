@@ -69,11 +69,13 @@ export const ConfirmModal = forwardRef<ModalHandle, Props>(
       () => (
         <>
           <DialogButton
+            testID="confirm-modal-cancel"
             label={t('general.cancel')}
             type="outlined"
             onPress={onClose}
           />
           <DialogButton
+            testID="confirm-modal-confirm"
             label={actionLabel}
             onPress={onConfirm}
             type={destructive ? 'destructive' : 'default'}

@@ -1,4 +1,4 @@
-# From the Sites map: tapping a spot shows a temporary location; its "Learn more" screen opens and goes back; "Create site" from the same popup makes a site there, which the map then shows.
+# From the Sites map: tapping a spot shows a temporary location; its "Learn more" screen opens and goes back; "Create site" from the same popup makes a site there, which the map then shows. Then the add new data (slope shape) to the site.
 appId: org.terraso.landpks
 ---
 - runFlow: subflows/sign-in-as-test-user.yaml
@@ -51,3 +51,27 @@ appId: org.terraso.landpks
 # Matches any element containing the name: iOS reports the popup's text merged with the map's own labels ("<name> Compass About this map ..."), and the popup's element has no text of its own.
 - assertVisible:
     text: .*E2E map site.*
+- tapOn:
+    id: site-callout
+- extendedWaitUntil:
+    visible:
+      id: site-tab-slope
+    timeout: 15000
+- tapOn:
+    id: site-tab-slope
+- extendedWaitUntil:
+    visible:
+      id: slope-shape-summary
+    timeout: 10000
+- assertNotVisible:
+    id: slope-shape-summary-value
+- tapOn:
+    id: slope-shape-summary
+- tapOn:
+    id: slope-shape-LINEAR:LINEAR
+- tapOn:
+    id: done-button
+- extendedWaitUntil:
+    visible:
+      id: slope-shape-summary-value
+    timeout: 10000

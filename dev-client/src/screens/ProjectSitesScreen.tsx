@@ -277,6 +277,7 @@ export function ProjectSitesScreen({
                   />
                 ) : (
                   <ContainedButton
+                    testID="project-sites-transfer"
                     onPress={transferCallback}
                     label={t('projects.sites.transfer')}
                   />
@@ -312,7 +313,9 @@ export function ProjectSitesScreen({
       backgroundColor="background.tertiary">
       {isEmpty && (
         <>
-          <Text>{t('projects.sites.empty_viewer')}</Text>
+          <Text testID="project-sites-empty">
+            {t('projects.sites.empty_viewer')}
+          </Text>
           <RestrictByProjectRole role={PROJECT_EDITOR_ROLES}>
             <Text>{t('projects.sites.empty_contributor')}</Text>
           </RestrictByProjectRole>
@@ -321,6 +324,7 @@ export function ProjectSitesScreen({
               <OfflineAlert message={t('projects.sites.transfer_offline')} />
             ) : (
               <ContainedButton
+                testID="project-sites-transfer"
                 onPress={transferCallback}
                 label={t('projects.sites.transfer')}
               />

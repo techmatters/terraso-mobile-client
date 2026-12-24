@@ -1,0 +1,67 @@
+# Each sort option in the sites list puts the sites in the right order. The sort-sites starting data gives three sites whose order differs for every option. Note that FIRST, SECOND, THIRD represented the expected sort order.
+appId: org.terraso.landpks
+---
+# Distance sorting measures from here; keep it equal to ORIGIN in starting-data/sort-sites.js. The device keeps this location after the flow.
+- setLocation:
+    latitude: -0.2
+    longitude: -78.5
+- runFlow:
+    file: subflows/sign-in-as-test-user.yaml
+    env:
+      STARTING_DATA: sort-sites
+# The first sync after signing in can take a while.
+- extendedWaitUntil:
+    visible:
+      id: site-card
+    timeout: 30000
+- runFlow: subflows/expand-sites-list.yaml
+- runFlow:
+    file: subflows/sort-sites-list.yaml
+    env:
+      SORT: nameAsc
+      FIRST: E2E sort Alpha
+      SECOND: E2E sort Bravo
+      THIRD: E2E sort Charlie
+- runFlow:
+    file: subflows/sort-sites-list.yaml
+    env:
+      SORT: nameDesc
+      FIRST: E2E sort Charlie
+      SECOND: E2E sort Bravo
+      THIRD: E2E sort Alpha
+- runFlow:
+    file: subflows/sort-sites-list.yaml
+    env:
+      SORT: lastModAsc
+      FIRST: E2E sort Charlie
+      SECOND: E2E sort Alpha
+      THIRD: E2E sort Bravo
+- runFlow:
+    file: subflows/sort-sites-list.yaml
+    env:
+      SORT: lastModDesc
+      FIRST: E2E sort Bravo
+      SECOND: E2E sort Alpha
+      THIRD: E2E sort Charlie
+- runFlow:
+    file: subflows/sort-sites-list.yaml
+    env:
+      SORT: distanceAsc
+      FIRST: E2E sort Bravo
+      SECOND: E2E sort Charlie
+      THIRD: E2E sort Alpha
+- runFlow:
+    file: subflows/sort-sites-list.yaml
+    env:
+      SORT: distanceDesc
+      FIRST: E2E sort Alpha
+      SECOND: E2E sort Charlie
+      THIRD: E2E sort Bravo
+# Again, because the first nameAsc check could have passed on the list's unsorted order; after distanceDesc it can't.
+- runFlow:
+    file: subflows/sort-sites-list.yaml
+    env:
+      SORT: nameAsc
+      FIRST: E2E sort Alpha
+      SECOND: E2E sort Bravo
+      THIRD: E2E sort Charlie

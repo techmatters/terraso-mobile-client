@@ -133,13 +133,14 @@ export const ProjectListScreen = () => {
                     {!isOffline && (
                       <Box alignItems="flex-start" pb="md">
                         <AddButton
+                          testID="project-create-button"
                           label={t('projects.create_button')}
                           onPress={onPress}
                         />
                       </Box>
                     )}
                     {activeProjects.length === 0 && (
-                      <Box mb="md">
+                      <Box mb="md" testID="project-list-empty">
                         <Text bold>{t('projects.none.header')}</Text>
                         <Text>{t('projects.none.info')}</Text>
                       </Box>

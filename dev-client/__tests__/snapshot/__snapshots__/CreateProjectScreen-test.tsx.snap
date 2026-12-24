@@ -513,7 +513,7 @@ exports[`renders correctly 1`] = `
                                                       "writingDirection": "ltr",
                                                     }
                                                   }
-                                                  testID="text-input-flat-label-active"
+                                                  testID="create-project-name-label-active"
                                                 >
                                                   Project name *
                                                 </Text>
@@ -551,7 +551,7 @@ exports[`renders correctly 1`] = `
                                                       "writingDirection": "ltr",
                                                     }
                                                   }
-                                                  testID="text-input-flat-label-inactive"
+                                                  testID="create-project-name-label-inactive"
                                                 >
                                                   Project name *
                                                 </Text>
@@ -604,7 +604,7 @@ exports[`renders correctly 1`] = `
                                                 undefined,
                                               ]
                                             }
-                                            testID="text-input-flat"
+                                            testID="create-project-name"
                                             underlineColorAndroid="transparent"
                                             value=""
                                           />
@@ -2142,6 +2142,7 @@ exports[`renders correctly 1`] = `
                                         "top": 0,
                                       }
                                     }
+                                    gestureTestID="create-project-submit"
                                     handlerTag={4}
                                     hasLongPressHandler={false}
                                     hitSlop={
@@ -2172,6 +2173,7 @@ exports[`renders correctly 1`] = `
                                     }
                                     tapAnimationInDuration={50}
                                     tapAnimationOutDuration={100}
+                                    testID="create-project-submit"
                                     testOnly_onPress={[Function]}
                                     testOnly_onPressIn={[Function]}
                                     testOnly_onPressOut={[Function]}

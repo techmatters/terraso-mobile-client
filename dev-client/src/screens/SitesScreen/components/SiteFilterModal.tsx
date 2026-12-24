@@ -87,6 +87,7 @@ export const SiteFilterModal = ({useDistance}: Props) => {
       }>
       <SelectFilter
         name="sort"
+        testID="site-sort-select"
         label={t('site.search.sort.label')}
         options={sortOptions}
         renderValue={renderSortOption}

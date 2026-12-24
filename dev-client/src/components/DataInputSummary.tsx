@@ -29,6 +29,7 @@ type Props = {
   label: string;
   value?: React.ReactNode;
   onPress: () => void;
+  testID?: string;
 };
 export const DataInputSummary = ({
   required,
@@ -36,8 +37,9 @@ export const DataInputSummary = ({
   label,
   value,
   onPress,
+  testID,
 }: Props) => (
-  <Pressable onPress={onPress}>
+  <Pressable testID={testID} onPress={onPress}>
     <Row
       backgroundColor={complete ? 'primary.lightest' : 'primary.contrast'}
       p="15px">
@@ -60,7 +62,14 @@ export const DataInputSummary = ({
         {label}
       </Text>
       <Box flex={1} />
-      {typeof value === 'string' ? <Text variant="body2">{value}</Text> : value}
+      {typeof value === 'string' ? (
+        // Lets E2E tests check that a value was entered without matching its translated text.
+        <Text variant="body2" testID={testID && `${testID}-value`}>
+          {value}
+        </Text>
+      ) : (
+        value
+      )}
     </Row>
   </Pressable>
 );

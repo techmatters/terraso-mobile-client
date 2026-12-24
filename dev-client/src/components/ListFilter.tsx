@@ -403,7 +403,12 @@ export const FilterModalBody = ({onClose, children}: FilterModalBodyProps) => {
   return (
     <Column space="25px" width="100%" testID="MODAL" alignItems="center">
       {children}
-      <ContainedButton size="lg" onPress={onPress} label={t('general.apply')} />
+      <ContainedButton
+        testID="list-filter-apply"
+        size="lg"
+        onPress={onPress}
+        label={t('general.apply')}
+      />
     </Column>
   );
 };
@@ -423,6 +428,7 @@ export const FilterModalTrigger = ({
     <Row space="20px" mb="15px" alignItems="center">
       <BadgedIconButton
         name="filter-list"
+        testID="list-filter-button"
         badgeNum={numFilters}
         onPress={() => {
           Keyboard.dismiss();

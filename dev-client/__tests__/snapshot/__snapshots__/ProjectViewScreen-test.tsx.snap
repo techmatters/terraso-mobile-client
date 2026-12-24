@@ -551,6 +551,7 @@ exports[`renders correctly 1`] = `
                                             ],
                                           ]
                                         }
+                                        testID="project-tab-inputs"
                                       >
                                         <View
                                           pointerEvents="none"
@@ -734,6 +735,7 @@ exports[`renders correctly 1`] = `
                                             ],
                                           ]
                                         }
+                                        testID="project-tab-sites"
                                       >
                                         <View
                                           pointerEvents="none"
@@ -917,6 +919,7 @@ exports[`renders correctly 1`] = `
                                             ],
                                           ]
                                         }
+                                        testID="project-tab-team"
                                       >
                                         <View
                                           pointerEvents="none"
@@ -1100,6 +1103,7 @@ exports[`renders correctly 1`] = `
                                             ],
                                           ]
                                         }
+                                        testID="project-tab-export"
                                       >
                                         <View
                                           pointerEvents="none"
@@ -2664,7 +2668,7 @@ exports[`renders correctly 1`] = `
                                                   "text": undefined,
                                                 }
                                               }
-                                              accessible={true}
+                                              accessible={false}
                                               collapsable={false}
                                               focusable={true}
                                               onBlur={[Function]}

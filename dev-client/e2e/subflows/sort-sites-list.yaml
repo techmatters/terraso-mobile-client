@@ -1,0 +1,48 @@
+# From the Sites screen, sorts the sites list by SORT (an option name from SiteFilterModal, e.g. nameAsc) and checks the sites named FIRST, SECOND and THIRD appear in that order. Callers should order sorts so each one changes the list; otherwise the checks can pass on the previous sort's order.
+# Only the first two sites need to be on screen, since small screens don't fit three: SECOND is below FIRST, and THIRD isn't above SECOND (so it's last, possibly off screen).
+# Names are matched as ".*name.*" because iOS reports each site card's text merged with its map thumbnail's labels.
+appId: org.terraso.landpks
+---
+- tapOn:
+    id: list-filter-button
+- tapOn:
+    id: site-sort-select
+- extendedWaitUntil:
+    visible:
+      id: site-sort-select-option-nameAsc
+    timeout: 5000
+# Checks "visible" rather than "notVisible": a notVisible check on an element that's on screen waits several seconds before giving up, and the option is usually on screen.
+- evalScript: ${output.sortOptionTapped = false}
+- runFlow:
+    when:
+      visible:
+        id: site-sort-select-option-${SORT}
+    commands:
+      - tapOn:
+          id: site-sort-select-option-${SORT}
+      - evalScript: ${output.sortOptionTapped = true}
+# On small screens the last options start below the options sheet's fold. Scrolled from the sheet's first option, since Maestro's scrollUntilVisible swipes the middle of the screen, which is above the sheet.
+- runFlow:
+    when:
+      true: ${!output.sortOptionTapped}
+    commands:
+      - swipe:
+          from:
+            id: site-sort-select-option-nameAsc
+          direction: UP
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - tapOn:
+          id: site-sort-select-option-${SORT}
+- tapOn:
+    id: list-filter-apply
+- extendedWaitUntil:
+    visible:
+      text: .*${SECOND}.*
+      below:
+        text: .*${FIRST}.*
+    timeout: 10000
+- assertNotVisible:
+    text: .*${THIRD}.*
+    above:
+      text: .*${SECOND}.*

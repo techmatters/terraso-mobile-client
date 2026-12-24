@@ -30,6 +30,7 @@ export type TextButtonProps = {
   rightIcon?: IconName;
   disabled?: boolean;
   onPress?: PressableProps['onPress'];
+  testID?: string;
 };
 
 export const TextButton = ({
@@ -39,9 +40,11 @@ export const TextButton = ({
   rightIcon,
   disabled,
   onPress,
+  testID,
 }: TextButtonProps) => {
   return (
     <BaseButton
+      testID={testID}
       label={label}
       shape="text"
       leftIcon={leftIcon}

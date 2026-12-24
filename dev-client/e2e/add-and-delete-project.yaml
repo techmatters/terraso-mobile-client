@@ -1,0 +1,76 @@
+# Creates a project in the app and moves an existing site into it, which then shows in the project's Sites tab. Deleting the project from its settings removes it from the projects list, and its site from the sites list, while the site outside it stays. Covers test case TC-019.
+appId: org.terraso.landpks
+---
+- runFlow:
+    file: subflows/sign-in-as-test-user.yaml
+    env:
+      STARTING_DATA: two-sites
+# The first sync after signing in can take a while.
+- extendedWaitUntil:
+    visible:
+      id: site-card
+    timeout: 30000
+- runFlow: subflows/expand-sites-list.yaml
+- extendedWaitUntil:
+    visible:
+      text: .*E2E site to add.*
+    timeout: 15000
+- tapOn:
+    id: bottom-nav-projects
+- tapOn:
+    id: project-create-button
+- tapOn:
+    id: create-project-name
+- inputText: E2E project
+# Enter closes the keyboard, which can cover the Create button.
+- pressKey: Enter
+- scrollUntilVisible:
+    element:
+      id: create-project-submit
+- tapOn:
+    id: create-project-submit
+- extendedWaitUntil:
+    visible:
+      id: project-tab-sites
+    timeout: 15000
+- tapOn:
+    id: project-tab-sites
+- tapOn:
+    id: project-sites-transfer
+- tapOn:
+    id: site-transfer-checkbox-${output.siteToAddId}
+- tapOn:
+    id: site-transfer-submit
+- tapOn:
+    id: confirm-modal-confirm
+# Back on the project's Sites tab.
+- extendedWaitUntil:
+    visible:
+      text: .*E2E site to add.*
+    timeout: 15000
+- assertNotVisible:
+    text: .*E2E other site.*
+# The Settings tab starts past the edge of the scrolling tab bar; selecting the tab before it scrolls it into view.
+- tapOn:
+    id: project-tab-export
+- tapOn:
+    id: project-tab-settings
+- tapOn:
+    id: project-delete-button
+- tapOn:
+    id: confirm-modal-confirm
+- extendedWaitUntil:
+    visible:
+      id: project-list-empty
+    timeout: 15000
+- tapOn:
+    id: bottom-nav-sites
+# Expanded, the list shows both starting sites at once, so the check below would see the deleted site if it were still listed. With more sites, search for it instead.
+- runFlow: subflows/expand-sites-list.yaml
+# Waiting for the site outside the project first shows the list has loaded, so the next check can't pass just because the list isn't there yet.
+- extendedWaitUntil:
+    visible:
+      text: .*E2E other site.*
+    timeout: 15000
+- assertNotVisible:
+    text: .*E2E site to add.*

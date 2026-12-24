@@ -88,6 +88,7 @@ export const CheckboxGroup = ({
             mb={CONTROL_ROW_VERTICAL_SPACING}>
             <StandardCheckbox
               id={'checkbox-' + id}
+              testID={'site-transfer-checkbox-' + id}
               onValueChange={onChangeValue(groupId, id)}
               value={checked}
             />

@@ -69,6 +69,7 @@ export const SiteTabsScreen = (props: Props) => {
     return (
       <AppBarIconButton
         name="settings"
+        testID="site-settings-button"
         accessibilityLabel={t('site.dashboard.settings_label')}
         onPress={() => navigation.navigate('SITE_SETTINGS', {siteId})}
       />
