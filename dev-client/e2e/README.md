@@ -93,7 +93,7 @@ The secret only guards your local backend, and only ever needs to match between 
 - **Keep the device language set to English.** On iOS, signing in taps the system's prompts ("Open in LandPKS", "Allow While Using App") by their English text, since they aren't the app's and have no `testID`s.
 - **If an element's `testID` doesn't show up on iOS, look for an accessible wrapper around it.** iOS merges an accessible element's children into one element, hiding their `testID`s. React Native's `Pressable` is accessible by default, and so are `@gorhom/bottom-sheet` sheets (ours set `accessible={false}`). Put the `testID` on the wrapper, or set `accessible={false}` on it if what's inside is accessible on its own. The same merging is why a site card's text on iOS is its name plus its map thumbnail's labels, so flows match site names as `.*name.*`.
 - **A floating button (`Fab`) passed as a modal's `trigger` doesn't show up on iOS**, not even its text. The trigger's wrapper has no height, and iOS leaves out the button drawn outside it. Render the button outside the modal and open the modal through a ref, as `SiteTransferProjectScreen` does.
-- **Navigating the sites list:** To see more than one site in the sites list, run `subflows/expand-sites-list.yaml` first. To find a site further down, run `subflows/scroll-to-site.yaml` with `SITE_NAME`.
+- **Navigating the sites list:** To see more than one site in the sites list, run `subflows/expand-sites-list.yaml` first. To find a site further down, run `subflows/scroll-down-to-site.yaml` with `SITE_NAME`.
 - **Don't use Maestro Cloud** (`maestro cloud`, `maestro login`): it uploads the app build to Maestro's servers.
 
 ### Adding starting data
