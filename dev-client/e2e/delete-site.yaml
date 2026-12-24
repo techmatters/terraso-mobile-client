@@ -1,0 +1,25 @@
+# Deleting a site from its settings removes it from the sites list, and from its project if it has one. Covers test case TC-016 while online; the app disables deleting while offline.
+appId: org.terraso.landpks
+---
+- runFlow:
+    file: subflows/sign-in-as-test-user.yaml
+    env:
+      STARTING_DATA: project-and-sites
+- runFlow:
+    file: subflows/delete-site-from-list.yaml
+    env:
+      SITE_NAME: E2E site
+- runFlow:
+    file: subflows/delete-site-from-list.yaml
+    env:
+      SITE_NAME: E2E project site
+- tapOn:
+    id: bottom-nav-projects
+- tapOn:
+    id: project-card
+- tapOn:
+    id: project-tab-sites
+- extendedWaitUntil:
+    visible:
+      id: project-sites-empty
+    timeout: 10000

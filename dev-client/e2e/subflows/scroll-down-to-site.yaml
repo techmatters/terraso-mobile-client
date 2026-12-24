@@ -1,0 +1,20 @@
+# On the Sites screen, expands the sites list and scrolls it until the site named SITE_NAME is fully on screen. Scrolls down only, so start with the list at its top, as it is after signing in.
+# Names are matched as ".*name.*" because iOS reports each site card's text merged with its map thumbnail's labels, so pick names that aren't part of another site's name.
+appId: org.terraso.landpks
+---
+- extendedWaitUntil:
+    visible:
+      id: site-card
+    timeout: 15000
+# The header scrolls with the list, so a hidden header means an earlier scroll already expanded the sheet.
+- runFlow:
+    when:
+      visible:
+        id: site-list-header
+    file: expand-sites-list.yaml
+# Once the sheet is fully up, the middle of the screen, where scrollUntilVisible swipes, is on the list.
+- scrollUntilVisible:
+    element:
+      text: .*${SITE_NAME}.*
+    direction: DOWN
+    timeout: 30000

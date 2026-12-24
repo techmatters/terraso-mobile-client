@@ -598,6 +598,7 @@ Slope characteristics help determine the soil’s erosion potential, ability to 
                           onResponderTerminate={[Function]}
                           onResponderTerminationRequest={[Function]}
                           onStartShouldSetResponder={[Function]}
+                          testID="slope-shape-summary"
                         >
                           <View
                             style={

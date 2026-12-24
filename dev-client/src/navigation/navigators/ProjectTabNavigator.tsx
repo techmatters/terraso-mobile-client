@@ -58,6 +58,7 @@ export const ProjectTabNavigator = ({projectId}: Props) => {
 
     return {
       ...defaultTabOptions,
+      tabBarButtonTestID: `project-tab-${route.name.toLowerCase()}`,
       tabBarIcon: ({color}) => {
         return <Icon name={iconName} color={color} />;
       },

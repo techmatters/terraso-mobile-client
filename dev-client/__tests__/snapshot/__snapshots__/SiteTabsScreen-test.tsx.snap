@@ -551,6 +551,7 @@ exports[`renders correctly 1`] = `
                                             ],
                                           ]
                                         }
+                                        testID="site-tab-site"
                                       >
                                         <View
                                           pointerEvents="none"
@@ -729,6 +730,7 @@ exports[`renders correctly 1`] = `
                                             ],
                                           ]
                                         }
+                                        testID="site-tab-slope"
                                       >
                                         <View
                                           pointerEvents="none"
@@ -907,6 +909,7 @@ exports[`renders correctly 1`] = `
                                             ],
                                           ]
                                         }
+                                        testID="site-tab-soil"
                                       >
                                         <View
                                           pointerEvents="none"
@@ -1085,6 +1088,7 @@ exports[`renders correctly 1`] = `
                                             ],
                                           ]
                                         }
+                                        testID="site-tab-notes"
                                       >
                                         <View
                                           pointerEvents="none"

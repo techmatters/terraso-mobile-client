@@ -1,4 +1,4 @@
-// Gives the test user 10 sites, enough that the sites list has to scroll. Runs after subflows/create-test-user.js and before signing in, so the app downloads the sites on its first sync. Creates them the way the app does, through pushUserData.
+// Gives the test user 10 sites, enough that the sites list has to scroll. Creates them through pushUserData.
 const SITE_COUNT = 10;
 const SITES_PER_ROW = 5;
 // In Nairobi, away from the simulators' default locations, so the sites don't crowd the map where flows tap.

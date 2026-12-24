@@ -30,6 +30,7 @@ export const DoneFab = ({disabled}: DoneFabProps) => {
 
   return (
     <Fab
+      testID="done-button"
       onPress={() => navigation.pop()}
       leftIcon="check"
       label={t('general.done')}

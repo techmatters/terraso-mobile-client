@@ -1,0 +1,31 @@
+# From the Sites screen, opens the site named SITE_NAME from the sites list, deletes it from its settings, and checks it's gone from the list.
+# Names are matched as ".*name.*" because iOS reports each site card's text merged with its map thumbnail's labels ("Compass About this map ... <name> Show <name> on map"). So SITE_NAME mustn't be part of another site's name.
+appId: org.terraso.landpks
+---
+# The first sync after signing in can take a while.
+- extendedWaitUntil:
+    visible:
+      id: site-card
+    timeout: 30000
+- runFlow: expand-sites-list.yaml
+- extendedWaitUntil:
+    visible:
+      text: .*${SITE_NAME}.*
+    timeout: 15000
+# Skips the card's "Show <name> on map" button, which Android reports as a separate element; tapping it shows the site on the map instead of opening it.
+- tapOn:
+    text: (?!Show ).*${SITE_NAME}.*
+- tapOn:
+    id: site-settings-button
+- tapOn:
+    id: site-delete-button
+- tapOn:
+    id: confirm-modal-confirm
+- extendedWaitUntil:
+    visible:
+      id: sites-screen
+    timeout: 15000
+- extendedWaitUntil:
+    notVisible:
+      text: .*${SITE_NAME}.*
+    timeout: 15000

@@ -94,6 +94,7 @@ const FormContainer = React.memo(
           </Box>
           <View alignItems="flex-end" margin={5}>
             <ContainedButton
+              testID="create-project-submit"
               onPress={() => handleSubmit()}
               disabled={isSubmitting || !isValid}
               size="lg"

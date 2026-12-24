@@ -109,7 +109,11 @@ export const SiteListBottomSheet = memo(
       const ListHeaderComponent = useMemo(
         () => (
           <Column px="16px">
-            <Row justifyContent="flex-start" alignItems="center" pb="4">
+            <Row
+              testID="site-list-header"
+              justifyContent="flex-start"
+              alignItems="center"
+              pb="4">
               {isEmpty ? (
                 <>
                   <MaterialCommunityIcons

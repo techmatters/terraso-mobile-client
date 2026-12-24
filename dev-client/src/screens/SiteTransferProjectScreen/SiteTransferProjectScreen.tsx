@@ -15,7 +15,7 @@
  * along with this program. If not, see https://www.gnu.org/licenses/.
  */
 
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {ScrollView} from 'react-native';
 
@@ -35,6 +35,7 @@ import {
 } from 'terraso-mobile-client/components/dataRequirements/ScreenDataRequirements';
 import {offlineProjectScreenMessage} from 'terraso-mobile-client/components/messages/OfflineSnackbar';
 import {ConfirmModal} from 'terraso-mobile-client/components/modals/ConfirmModal';
+import {ModalHandle} from 'terraso-mobile-client/components/modals/Modal';
 import {Box, Text} from 'terraso-mobile-client/components/NativeBaseAdapters';
 import {useIsOffline} from 'terraso-mobile-client/hooks/connectivityHooks';
 import {useRoleCanEditProject} from 'terraso-mobile-client/hooks/permissionHooks';
@@ -63,6 +64,7 @@ export const SiteTransferProjectScreen = ({projectId}: Props) => {
   const posthog = usePostHog();
 
   const isOffline = useIsOffline();
+  const confirmModalRef = useRef<ModalHandle>(null);
   useEffect(() => {
     if (isOffline) {
       dispatch(addMessage(offlineProjectScreenMessage));
@@ -314,14 +316,15 @@ export const SiteTransferProjectScreen = ({projectId}: Props) => {
               );
             })}
           </ScrollView>
+          {/* Not the modal's trigger: the trigger's wrapper has no height, and on iOS UI automation leaves out the Fab drawn outside it. */}
+          <Fab
+            testID="site-transfer-submit"
+            label={t('projects.sites.transfer')}
+            onPress={() => confirmModalRef.current?.onOpen()}
+            disabled={disabled}
+          />
           <ConfirmModal
-            trigger={onOpen => (
-              <Fab
-                label={t('projects.sites.transfer')}
-                onPress={onOpen}
-                disabled={disabled}
-              />
-            )}
+            ref={confirmModalRef}
             destructive={false}
             title={t('projects.sites.transfer_site_modal.title')}
             body={t('projects.sites.transfer_site_modal.body')}

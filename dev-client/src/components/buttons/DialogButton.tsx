@@ -35,6 +35,7 @@ export type DialogButtonProps = {
   type?: DialogButtonType;
   disabled?: boolean;
   onPress?: PressableProps['onPress'];
+  testID?: string;
 };
 
 export const DialogButton = ({
@@ -42,9 +43,11 @@ export const DialogButton = ({
   type = 'default',
   disabled,
   onPress,
+  testID,
 }: DialogButtonProps) => {
   return (
     <BaseButton
+      testID={testID}
       label={label}
       shape="dialog"
       containerStyles={CONTAINER_STYLES[type]}

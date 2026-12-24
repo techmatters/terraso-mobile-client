@@ -91,7 +91,8 @@ export const Modal = forwardRef<
     return (
       <>
         {trigger && (
-          <Pressable onPress={handle.onOpen}>
+          // Not accessible: on iOS an accessible wrapper merges the trigger into one element, hiding its own buttons and inputs (and their testIDs) from VoiceOver and UI automation.
+          <Pressable accessible={false} onPress={handle.onOpen}>
             {trigger(handle.onOpen)}
           </Pressable>
         )}

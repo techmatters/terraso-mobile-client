@@ -90,6 +90,7 @@ export function ProjectSettingsScreen({
             handleConfirm={onDeleteProject}
             trigger={onOpen => (
               <DeleteButton
+                testID="project-delete-button"
                 label={t('projects.settings.delete')}
                 onPress={onOpen}
               />

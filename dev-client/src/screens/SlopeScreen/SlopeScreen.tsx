@@ -93,6 +93,7 @@ export const SlopeScreen = ({siteId}: {siteId: string}) => {
           />
           <Divider />
           <DataInputSummary
+            testID="slope-shape-summary"
             required={required}
             complete={shapeValue !== undefined}
             label={t('slope.shape.title')}

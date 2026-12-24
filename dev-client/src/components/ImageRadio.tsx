@@ -30,6 +30,8 @@ type Props<Value extends string> = {
   options: Record<Value, ImageRadioOption>;
   onChange: (value: Value | null) => void;
   minimumPerRow: number;
+  // Each option gets `${testID}-${optionValue}`.
+  testID?: string;
 };
 
 export const ImageRadio = <Value extends string>({
@@ -37,6 +39,7 @@ export const ImageRadio = <Value extends string>({
   options,
   onChange,
   minimumPerRow,
+  testID,
 }: Props<Value>) => {
   const bg = useToken('colors', 'primary.lighter');
   const flexBasis = `${100 / (minimumPerRow + 1)}%` as const;
@@ -47,6 +50,7 @@ export const ImageRadio = <Value extends string>({
         ([optionValue, {label, image}]) => (
           <Pressable
             key={optionValue}
+            testID={testID && `${testID}-${optionValue}`}
             style={[
               styles.gridElem,
               styles.radioOption,
