@@ -85,6 +85,16 @@ jobs:
           cache: "npm"
           cache-dependency-path: dev-client/package-lock.json
 
+      # Prebuilt native-color-core artifacts (ColorCore.xcframework), pulled by
+      # postinstall's fetch-native-core.sh. Caching them keyed on the pinned
+      # version lets the pod link the prebuilt framework and skip compiling the
+      # core on a cache hit.
+      - name: Cache native-color-core prebuilt
+        uses: actions/cache@v4
+        with:
+          path: dev-client/vendor/native-color-core
+          key: native-core-${{ hashFiles('dev-client/native-core.version') }}
+
       - name: Install Node dependencies
         working-directory: dev-client
         run: npm ci

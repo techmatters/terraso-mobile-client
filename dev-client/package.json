@@ -41,7 +41,7 @@
     "poeditor-create-test-project": "npx dotenv -e ~/secrets/terraso-mobile-client/.env -- node scripts/i18n/poeditor-create-test-project.mjs",
     "generate-munsell-test-data": "node scripts/generateMunsellTestData.js",
     "prepare": "cd .. && husky ./dev-client/.husky",
-    "postinstall": "node scripts/fix-duplicate-react.js && npx patch-package"
+    "postinstall": "node scripts/fix-duplicate-react.js && npx patch-package && bash scripts/fetch-native-core.sh"
   },
   "dependencies": {
     "@craftzdog/react-native-buffer": "^6.1.2",

@@ -67,6 +67,13 @@ yarn-error.log
 dev-client/ios/Pods/
 dev-client/vendor/bundle/
 
+# Prebuilt native-color-core artifacts, pulled by scripts/fetch-native-core.sh
+dev-client/vendor/native-color-core/
+# iOS xcframework + C headers the fetch script drops into the pod root (CocoaPods
+# only vendors frameworks / maps public headers from inside the pod dir).
+dev-client/modules/dng-decoder/ColorCore.xcframework/
+dev-client/modules/dng-decoder/ios/core-headers/
+
 # Temporary files created by Metro to check the health of the file watcher
 .metro-health-check*
 

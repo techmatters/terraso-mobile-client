@@ -7,7 +7,6 @@
   "types": "src/index.ts",
   "files": [
     "src",
-    "cpp",
     "ios",
     "android",
     "nitrogen",

@@ -101,6 +101,16 @@ jobs:
           cache: "npm"
           cache-dependency-path: dev-client/package-lock.json
 
+      # Prebuilt native-color-core artifacts (per-ABI libcolorcore.a +
+      # xcframework), pulled by postinstall's fetch-native-core.sh. Caching them
+      # keyed on the pinned version lets the gradle build link the prebuilt .a
+      # and skip the NDK/CMake compile of the core on a cache hit.
+      - name: Cache native-color-core prebuilt
+        uses: actions/cache@v4
+        with:
+          path: dev-client/vendor/native-color-core
+          key: native-core-${{ hashFiles('dev-client/native-core.version') }}
+
       - name: Install Node dependencies
         working-directory: dev-client
         run: npm ci
