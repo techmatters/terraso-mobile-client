@@ -103,6 +103,7 @@ export const SoilDepthSummary = ({siteId, interval, requiredInputs}: Props) => {
         return (
           <DataInputSummary
             key={method}
+            testID={`soil-depth-${depthInterval.depthInterval.start}-${depthInterval.depthInterval.end}-${method}`}
             label={t(description)}
             value={summary}
             {...props}

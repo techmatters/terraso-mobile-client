@@ -377,6 +377,7 @@ exports[`renders correctly 1`] = `
                             onResponderTerminate={[Function]}
                             onResponderTerminationRequest={[Function]}
                             onStartShouldSetResponder={[Function]}
+                            testID="soil-depth-0-5-soilTexture"
                           >
                             <View
                               style={
@@ -461,6 +462,7 @@ exports[`renders correctly 1`] = `
                             onResponderTerminate={[Function]}
                             onResponderTerminationRequest={[Function]}
                             onStartShouldSetResponder={[Function]}
+                            testID="soil-depth-0-5-rockFragmentVolume"
                           >
                             <View
                               style={
@@ -545,6 +547,7 @@ exports[`renders correctly 1`] = `
                             onResponderTerminate={[Function]}
                             onResponderTerminationRequest={[Function]}
                             onStartShouldSetResponder={[Function]}
+                            testID="soil-depth-0-5-soilColor"
                           >
                             <View
                               style={
@@ -670,6 +673,7 @@ exports[`renders correctly 1`] = `
                             onResponderTerminate={[Function]}
                             onResponderTerminationRequest={[Function]}
                             onStartShouldSetResponder={[Function]}
+                            testID="soil-depth-5-15-soilTexture"
                           >
                             <View
                               style={
@@ -754,6 +758,7 @@ exports[`renders correctly 1`] = `
                             onResponderTerminate={[Function]}
                             onResponderTerminationRequest={[Function]}
                             onStartShouldSetResponder={[Function]}
+                            testID="soil-depth-5-15-rockFragmentVolume"
                           >
                             <View
                               style={
@@ -838,6 +843,7 @@ exports[`renders correctly 1`] = `
                             onResponderTerminate={[Function]}
                             onResponderTerminationRequest={[Function]}
                             onStartShouldSetResponder={[Function]}
+                            testID="soil-depth-5-15-soilColor"
                           >
                             <View
                               style={
@@ -963,6 +969,7 @@ exports[`renders correctly 1`] = `
                             onResponderTerminate={[Function]}
                             onResponderTerminationRequest={[Function]}
                             onStartShouldSetResponder={[Function]}
+                            testID="soil-depth-15-30-soilTexture"
                           >
                             <View
                               style={
@@ -1047,6 +1054,7 @@ exports[`renders correctly 1`] = `
                             onResponderTerminate={[Function]}
                             onResponderTerminationRequest={[Function]}
                             onStartShouldSetResponder={[Function]}
+                            testID="soil-depth-15-30-rockFragmentVolume"
                           >
                             <View
                               style={
@@ -1131,6 +1139,7 @@ exports[`renders correctly 1`] = `
                             onResponderTerminate={[Function]}
                             onResponderTerminationRequest={[Function]}
                             onStartShouldSetResponder={[Function]}
+                            testID="soil-depth-15-30-soilColor"
                           >
                             <View
                               style={
@@ -1256,6 +1265,7 @@ exports[`renders correctly 1`] = `
                             onResponderTerminate={[Function]}
                             onResponderTerminationRequest={[Function]}
                             onStartShouldSetResponder={[Function]}
+                            testID="soil-depth-30-60-soilTexture"
                           >
                             <View
                               style={
@@ -1340,6 +1350,7 @@ exports[`renders correctly 1`] = `
                             onResponderTerminate={[Function]}
                             onResponderTerminationRequest={[Function]}
                             onStartShouldSetResponder={[Function]}
+                            testID="soil-depth-30-60-rockFragmentVolume"
                           >
                             <View
                               style={
@@ -1424,6 +1435,7 @@ exports[`renders correctly 1`] = `
                             onResponderTerminate={[Function]}
                             onResponderTerminationRequest={[Function]}
                             onStartShouldSetResponder={[Function]}
+                            testID="soil-depth-30-60-soilColor"
                           >
                             <View
                               style={
@@ -1549,6 +1561,7 @@ exports[`renders correctly 1`] = `
                             onResponderTerminate={[Function]}
                             onResponderTerminationRequest={[Function]}
                             onStartShouldSetResponder={[Function]}
+                            testID="soil-depth-60-100-soilTexture"
                           >
                             <View
                               style={
@@ -1633,6 +1646,7 @@ exports[`renders correctly 1`] = `
                             onResponderTerminate={[Function]}
                             onResponderTerminationRequest={[Function]}
                             onStartShouldSetResponder={[Function]}
+                            testID="soil-depth-60-100-rockFragmentVolume"
                           >
                             <View
                               style={
@@ -1717,6 +1731,7 @@ exports[`renders correctly 1`] = `
                             onResponderTerminate={[Function]}
                             onResponderTerminationRequest={[Function]}
                             onStartShouldSetResponder={[Function]}
+                            testID="soil-depth-60-100-soilColor"
                           >
                             <View
                               style={
@@ -1842,6 +1857,7 @@ exports[`renders correctly 1`] = `
                             onResponderTerminate={[Function]}
                             onResponderTerminationRequest={[Function]}
                             onStartShouldSetResponder={[Function]}
+                            testID="soil-depth-100-200-soilTexture"
                           >
                             <View
                               style={
@@ -1926,6 +1942,7 @@ exports[`renders correctly 1`] = `
                             onResponderTerminate={[Function]}
                             onResponderTerminationRequest={[Function]}
                             onStartShouldSetResponder={[Function]}
+                            testID="soil-depth-100-200-rockFragmentVolume"
                           >
                             <View
                               style={
@@ -2010,6 +2027,7 @@ exports[`renders correctly 1`] = `
                             onResponderTerminate={[Function]}
                             onResponderTerminationRequest={[Function]}
                             onStartShouldSetResponder={[Function]}
+                            testID="soil-depth-100-200-soilColor"
                           >
                             <View
                               style={

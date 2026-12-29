@@ -1,0 +1,90 @@
+# On a site's Soil tab: adds a depth below the default preset's depths, then enters a texture class, rock fragment volume and Munsell color for it, each of which the Soil tab then shows.
+appId: org.terraso.landpks
+---
+- runFlow:
+    file: subflows/sign-in-as-test-user.yaml
+    env:
+      STARTING_DATA: one-site
+# The first sync after signing in can take a while.
+- extendedWaitUntil:
+    visible:
+      id: site-card
+    timeout: 30000
+- tapOn:
+    id: site-card
+- tapOn:
+    id: site-tab-soil
+# The default preset's depths end at 200 cm, leaving room for one more down to 300 cm.
+- scrollUntilVisible:
+    element:
+      id: add-soil-depth-button
+- tapOn:
+    id: add-soil-depth-button
+- tapOn:
+    id: depth-start
+- inputText: '200'
+- tapOn:
+    id: depth-end
+- inputText: '250'
+# The name last: the depth fields' number keypad has no Return key on iOS, and Return here closes the keyboard, which can cover the Save button.
+- tapOn:
+    id: depth-label
+- inputText: E2E depth
+- pressKey: Enter
+- tapOn:
+    id: add-depth-save
+- scrollUntilVisible:
+    element:
+      id: soil-depth-200-250-soilColor
+
+- assertNotVisible:
+    id: soil-depth-200-250-soilTexture-value
+- tapOn:
+    id: soil-depth-200-250-soilTexture
+- runFlow:
+    file: subflows/select-option.yaml
+    env:
+      SELECT: soil-texture
+      OPTION: LOAM
+- tapOn:
+    id: rock-fragment-volume-VOLUME_1_15
+- tapOn:
+    id: done-button
+- extendedWaitUntil:
+    visible:
+      id: soil-depth-200-250-soilTexture-value
+    timeout: 10000
+- assertVisible:
+    id: soil-depth-200-250-rockFragmentVolume-value
+- assertNotVisible:
+    id: soil-depth-200-250-soilColor-value
+    
+# 10YR 4/3, a common soil color. Hue first, since it limits the other choices.
+- tapOn:
+    id: soil-depth-200-250-soilColor
+- runFlow:
+    file: subflows/select-option.yaml
+    env:
+      SELECT: color-hue
+      OPTION: YR
+- runFlow:
+    file: subflows/select-option.yaml
+    env:
+      SELECT: color-hue-substep
+      OPTION: '10'
+- runFlow:
+    file: subflows/select-option.yaml
+    env:
+      SELECT: color-value
+      OPTION: '4'
+- runFlow:
+    file: subflows/select-option.yaml
+    env:
+      SELECT: color-chroma
+      OPTION: '3'
+- tapOn:
+    id: screen-back-button
+- extendedWaitUntil:
+    visible:
+      id: soil-depth-200-250-soilColor-value
+    timeout: 10000

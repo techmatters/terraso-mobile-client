@@ -34,6 +34,12 @@ appId: org.terraso.landpks
     commands:
       - runScript: ../starting-data/two-sites.js
       - evalScript: ${output.startingData = STARTING_DATA}
+- runFlow:
+    when:
+      true: ${typeof STARTING_DATA !== 'undefined' && STARTING_DATA === 'one-site'}
+    commands:
+      - runScript: ../starting-data/one-site.js
+      - evalScript: ${output.startingData = STARTING_DATA}
 # Fails clearly when STARTING_DATA matched no block above, e.g. a typo.
 - evalScript: ${(function () { if (typeof STARTING_DATA !== 'undefined' && STARTING_DATA && output.startingData !== STARTING_DATA) { throw new Error('No starting data named "' + STARTING_DATA + '". Add a block for it in subflows/sign-in-as-test-user.yaml; see e2e/README.md.'); } })()}
 - runFlow: start-fresh.yaml
