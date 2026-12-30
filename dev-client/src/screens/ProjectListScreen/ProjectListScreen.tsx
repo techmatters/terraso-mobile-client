@@ -133,7 +133,7 @@ export const ProjectListScreen = () => {
                     {!isOffline && (
                       <Box alignItems="flex-start" pb="md">
                         <AddButton
-                          testID="project-create-button"
+                          testID="project-list-create-button"
                           label={t('projects.create_button')}
                           onPress={onPress}
                         />

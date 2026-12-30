@@ -318,7 +318,7 @@ export const SiteTransferProjectScreen = ({projectId}: Props) => {
           </ScrollView>
           {/* Not the modal's trigger: the trigger's wrapper has no height, and on iOS UI automation leaves out the Fab drawn outside it. */}
           <Fab
-            testID="site-transfer-submit"
+            testID="site-transfer-submit-button"
             label={t('projects.sites.transfer')}
             onPress={() => confirmModalRef.current?.onOpen()}
             disabled={disabled}

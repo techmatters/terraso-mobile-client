@@ -160,7 +160,7 @@ export const CreateSiteForm = ({
             disabled={isSubmitting || !isValid}
             size="lg"
             label={t('general.create')}
-            testID="create-site-submit"
+            testID="create-site-submit-button"
           />
         </View>
       </SafeScrollView>

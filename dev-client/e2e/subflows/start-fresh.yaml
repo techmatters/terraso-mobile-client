@@ -1,6 +1,10 @@
-# Starts the app with no saved data, as if just installed. For a dev build, pass the Metro URL: -e DEV_BUNDLE_URL=http://localhost:8081
+# Starts the app with no saved data, as if just installed, at a fixed location. For a dev build, pass the Metro URL: -e DEV_BUNDLE_URL=http://localhost:8081
 appId: org.terraso.landpks
 ---
+# The device keeps the last location set, so each flow starts from this one rather than whatever an earlier flow left. A flow that needs another can set it after this.
+- setLocation:
+    latitude: 37.78
+    longitude: -122.41
 - clearState
 - runFlow:
     when:
@@ -9,6 +13,38 @@ appId: org.terraso.landpks
       # The dev link launches the app and loads its JS from Metro. Sent right after a launchApp instead, the link was ignored on Android, probably because the dev launcher was still starting.
       # The __expo_ params stop the developer menu from covering the app: they skip its one-time intro after clearing state, stop it opening at launch, and hide the floating dev-tools button, which sits over the app bar's right button and takes taps meant for it. They last until the app restarts. See expo-dev-menu's ExpoLauncherURL.
       - openLink: exp+landpks://expo-development-client/?url=${DEV_BUNDLE_URL}&__expo_disable_onboarding=1&__expo_disable_auto_launch=1&__expo_disable_fab=1
+      # A simulator that has never opened the link asks "Open in LandPKS Soil ID?" first; this is iOS's prompt, not Expo's, so the __expo_ params can't skip it. After one "Open" the simulator stops asking, so rather than wait for a prompt that usually doesn't come, this waits for the welcome screen and taps Open if the prompt shows up meanwhile. A flag ends the loop because a notVisible check on an element that's on screen waits several seconds. The prompt has no IDs, so this matches the English text.
+      - runFlow:
+          when:
+            platform: iOS
+          commands:
+            - evalScript: ${output.welcomeShown = false}
+            # About 90 s at most, the same as sign-in-as-test-user.yaml's wait for the welcome screen.
+            - repeat:
+                times: 30
+                while:
+                  true: ${!output.welcomeShown}
+                commands:
+                  - extendedWaitUntil:
+                      visible:
+                        id: welcome-screen
+                      timeout: 3000
+                      optional: true
+                  - runFlow:
+                      when:
+                        visible:
+                          id: welcome-screen
+                      commands:
+                        - evalScript: ${output.welcomeShown = true}
+                  - runFlow:
+                      when:
+                        true: ${!output.welcomeShown}
+                      commands:
+                        - runFlow:
+                            when:
+                              visible: Open in .*LandPKS.*
+                            commands:
+                              - tapOn: Open
 - runFlow:
     when:
       true: ${typeof DEV_BUNDLE_URL === 'undefined' || !DEV_BUNDLE_URL}

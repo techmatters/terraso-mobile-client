@@ -1,4 +1,4 @@
-# From the Sites map: tapping a spot shows a temporary location; its "Learn more" screen opens and goes back; "Create site" from the same popup makes a site there, which the map then shows. Then the add new data (slope shape) to the site.
+# From the Sites map: tapping a spot shows a temporary location; its "Learn more" screen opens and goes back; "Create site" from the same popup makes a site there, which the map then shows. Then a slope shape entered for the site shows on its Slope tab.
 appId: org.terraso.landpks
 ---
 - runFlow: subflows/sign-in-as-test-user.yaml
@@ -17,7 +17,7 @@ appId: org.terraso.landpks
 - waitForAnimationToEnd:
     timeout: 5000
 - tapOn:
-    id: temporary-location-learn-more
+    id: temporary-location-learn-more-button
 - extendedWaitUntil:
     visible:
       id: temporary-location-screen
@@ -29,7 +29,7 @@ appId: org.terraso.landpks
       id: temporary-location-callout
     timeout: 15000
 - tapOn:
-    id: temporary-location-create-site
+    id: temporary-location-create-site-button
 - extendedWaitUntil:
     visible:
       id: create-site-name
@@ -41,9 +41,9 @@ appId: org.terraso.landpks
 - pressKey: Enter
 - scrollUntilVisible:
     element:
-      id: create-site-submit
+      id: create-site-submit-button
 - tapOn:
-    id: create-site-submit
+    id: create-site-submit-button
 - extendedWaitUntil:
     visible:
       id: site-callout
@@ -68,10 +68,12 @@ appId: org.terraso.landpks
 - tapOn:
     id: slope-shape-summary
 - tapOn:
-    id: slope-shape-LINEAR:LINEAR
+    id: slope-shape-CONVEX:CONCAVE
 - tapOn:
     id: done-button
+# Matches English text (see README: "Keep the device language set to English"), since the summary shows the shape only as its translated name. Down and cross slope differ, so a swap would show.
 - extendedWaitUntil:
     visible:
       id: slope-shape-summary-value
+      text: Convex Concave
     timeout: 10000

@@ -19,18 +19,23 @@ appId: org.terraso.landpks
           timeout: 30000
       - tapOn:
           id: com.android.permissioncontroller:id/permission_allow_foreground_only_button
-# iOS's prompt buttons have no IDs, so this matches the English text. iOS first asks before opening our link in the app; optional in case a simulator stops asking.
+# iOS's prompt buttons have no IDs, so this matches the English text. A simulator that has never opened our link asks "Open in LandPKS Soil ID?" first, and stops asking after one "Open"; waiting for either prompt avoids waiting out one that doesn't come. Then checks for the usual one, the location prompt, since a visible check on something that isn't on screen takes several seconds to give up.
 - runFlow:
     when:
       platform: iOS
     commands:
       - extendedWaitUntil:
-          visible: Open in .*LandPKS.*
-          timeout: 10000
-          optional: true
+          visible: Open in .*LandPKS.*|Allow While Using App
+          timeout: 30000
+      - evalScript: ${output.locationPromptShown = false}
       - runFlow:
           when:
-            visible: Open in .*LandPKS.*
+            visible: Allow While Using App
+          commands:
+            - evalScript: ${output.locationPromptShown = true}
+      - runFlow:
+          when:
+            true: ${!output.locationPromptShown}
           commands:
             - tapOn: Open
       - extendedWaitUntil:

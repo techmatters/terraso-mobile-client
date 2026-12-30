@@ -1,19 +1,14 @@
-# Each sort option in the sites list puts the sites in the right order. The sort-sites starting data gives three sites whose order differs for every option. Note that FIRST, SECOND, THIRD represented the expected sort order.
+# Each sort option in the sites list puts the sites in the right order. The sort-sites starting data gives three sites whose order differs for every option. Note that FIRST, SECOND and THIRD are the expected sort order.
 appId: org.terraso.landpks
 ---
-# Distance sorting measures from here; keep it equal to ORIGIN in starting-data/sort-sites.js. The device keeps this location after the flow.
-- setLocation:
-    latitude: -0.2
-    longitude: -78.5
 - runFlow:
     file: subflows/sign-in-as-test-user.yaml
     env:
       STARTING_DATA: sort-sites
-# The first sync after signing in can take a while.
-- extendedWaitUntil:
-    visible:
-      id: site-card
-    timeout: 30000
+# Distance sorting measures from here; keep it equal to ORIGIN in starting-data/sort-sites.js. After signing in, since start-fresh.yaml sets its own location.
+- setLocation:
+    latitude: -0.2
+    longitude: -78.5
 - runFlow: subflows/expand-sites-list.yaml
 - runFlow:
     file: subflows/sort-sites-list.yaml

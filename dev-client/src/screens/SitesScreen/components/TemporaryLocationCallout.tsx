@@ -131,11 +131,11 @@ export const TemporaryLocationCallout = ({
             afterCreate={closeCallout}
             size="sm"
             creationMethod={creationMethod}
-            testID="temporary-location-create-site"
+            testID="temporary-location-create-site-button"
           />
           <Box w="24px" />
           <ContainedButton
-            testID="temporary-location-learn-more"
+            testID="temporary-location-learn-more-button"
             label={t('site.more_info')}
             onPress={onLearnMore}
             disabled={isOffline}

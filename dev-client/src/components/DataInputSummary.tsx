@@ -63,7 +63,7 @@ export const DataInputSummary = ({
       </Text>
       <Box flex={1} />
       {typeof value === 'string' ? (
-        // Lets E2E tests check that a value was entered without matching its translated text.
+        // Lets E2E tests check the entered value apart from the label.
         <Text variant="body2" testID={testID && `${testID}-value`}>
           {value}
         </Text>

@@ -1,4 +1,4 @@
-# Deleting a site from its settings removes it from the sites list, and from its project if it has one. Covers test case TC-016 while online; the app disables deleting while offline.
+# Deleting a site from its settings removes it from the sites list, and from its project if it has one. It runs online; the app disables deleting while offline.
 appId: org.terraso.landpks
 ---
 - runFlow:
@@ -14,7 +14,7 @@ appId: org.terraso.landpks
     env:
       SITE_NAME: E2E project site
 - tapOn:
-    id: bottom-nav-projects
+    id: bottom-nav-projects-button
 - tapOn:
     id: project-card
 - tapOn:

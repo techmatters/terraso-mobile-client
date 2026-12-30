@@ -1,10 +1,10 @@
 # From the Sites screen, sorts the sites list by SORT (an option name from SiteFilterModal, e.g. nameAsc) and checks the sites named FIRST, SECOND and THIRD appear in that order. Callers should order sorts so each one changes the list; otherwise the checks can pass on the previous sort's order.
 # Only the first two sites need to be on screen, since small screens don't fit three: SECOND is below FIRST, and THIRD isn't above SECOND (so it's last, possibly off screen).
-# Names are matched as ".*name.*" because iOS reports each site card's text merged with its map thumbnail's labels.
+# Names are matched as ".*name.*"; see e2e/README.md, "Naming".
 appId: org.terraso.landpks
 ---
 - tapOn:
-    id: list-filter-button
+    id: list-filter-open-button
 - tapOn:
     id: site-sort-select
 - extendedWaitUntil:
@@ -35,7 +35,7 @@ appId: org.terraso.landpks
       - tapOn:
           id: site-sort-select-option-${SORT}
 - tapOn:
-    id: list-filter-apply
+    id: list-filter-apply-button
 - extendedWaitUntil:
     visible:
       text: .*${SECOND}.*

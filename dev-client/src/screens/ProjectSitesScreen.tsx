@@ -277,7 +277,7 @@ export function ProjectSitesScreen({
                   />
                 ) : (
                   <ContainedButton
-                    testID="project-sites-transfer"
+                    testID="project-sites-transfer-button"
                     onPress={transferCallback}
                     label={t('projects.sites.transfer')}
                   />
@@ -324,7 +324,7 @@ export function ProjectSitesScreen({
               <OfflineAlert message={t('projects.sites.transfer_offline')} />
             ) : (
               <ContainedButton
-                testID="project-sites-transfer"
+                testID="project-sites-transfer-button"
                 onPress={transferCallback}
                 label={t('projects.sites.transfer')}
               />

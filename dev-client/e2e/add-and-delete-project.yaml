@@ -1,24 +1,19 @@
-# Creates a project in the app and moves an existing site into it, which then shows in the project's Sites tab. Deleting the project from its settings removes it from the projects list, and its site from the sites list, while the site outside it stays. Covers test case TC-019.
+# Creates a project in the app and moves an existing site into it, which then shows in the project's Sites tab. Deleting the project from its settings removes it from the projects list, and its site from the sites list, while the site outside it stays.
 appId: org.terraso.landpks
 ---
 - runFlow:
     file: subflows/sign-in-as-test-user.yaml
     env:
       STARTING_DATA: two-sites
-# The first sync after signing in can take a while.
-- extendedWaitUntil:
-    visible:
-      id: site-card
-    timeout: 30000
 - runFlow: subflows/expand-sites-list.yaml
 - extendedWaitUntil:
     visible:
       text: .*E2E site to add.*
     timeout: 15000
 - tapOn:
-    id: bottom-nav-projects
+    id: bottom-nav-projects-button
 - tapOn:
-    id: project-create-button
+    id: project-list-create-button
 - tapOn:
     id: create-project-name
 - inputText: E2E project
@@ -26,9 +21,21 @@ appId: org.terraso.landpks
 - pressKey: Enter
 - scrollUntilVisible:
     element:
-      id: create-project-submit
+      id: create-project-submit-button
 - tapOn:
-    id: create-project-submit
+    id: create-project-submit-button
+- extendedWaitUntil:
+    visible:
+      id: project-tab-sites
+    timeout: 15000
+- tapOn:
+    id: screen-back-button
+- extendedWaitUntil:
+    visible:
+      text: .*E2E project.*
+    timeout: 15000
+- tapOn:
+    id: project-card
 - extendedWaitUntil:
     visible:
       id: project-tab-sites
@@ -36,13 +43,13 @@ appId: org.terraso.landpks
 - tapOn:
     id: project-tab-sites
 - tapOn:
-    id: project-sites-transfer
+    id: project-sites-transfer-button
 - tapOn:
     id: site-transfer-checkbox-${output.siteToAddId}
 - tapOn:
-    id: site-transfer-submit
+    id: site-transfer-submit-button
 - tapOn:
-    id: confirm-modal-confirm
+    id: confirm-modal-confirm-button
 # Back on the project's Sites tab.
 - extendedWaitUntil:
     visible:
@@ -56,15 +63,15 @@ appId: org.terraso.landpks
 - tapOn:
     id: project-tab-settings
 - tapOn:
-    id: project-delete-button
+    id: project-settings-delete-button
 - tapOn:
-    id: confirm-modal-confirm
+    id: confirm-modal-confirm-button
 - extendedWaitUntil:
     visible:
       id: project-list-empty
     timeout: 15000
 - tapOn:
-    id: bottom-nav-sites
+    id: bottom-nav-sites-button
 # Expanded, the list shows both starting sites at once, so the check below would see the deleted site if it were still listed. With more sites, search for it instead.
 - runFlow: subflows/expand-sites-list.yaml
 # Waiting for the site outside the project first shows the list has loaded, so the next check can't pass just because the list isn't there yet.

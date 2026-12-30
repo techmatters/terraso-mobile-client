@@ -2381,7 +2381,7 @@ exports[`renders correctly 1`] = `
                                         "top": 0,
                                       }
                                     }
-                                    gestureTestID="create-site-submit"
+                                    gestureTestID="create-site-submit-button"
                                     handlerTag={4}
                                     hasLongPressHandler={false}
                                     hitSlop={
@@ -2412,7 +2412,7 @@ exports[`renders correctly 1`] = `
                                     }
                                     tapAnimationInDuration={50}
                                     tapAnimationOutDuration={100}
-                                    testID="create-site-submit"
+                                    testID="create-site-submit-button"
                                     testOnly_onPress={[Function]}
                                     testOnly_onPressIn={[Function]}
                                     testOnly_onPressOut={[Function]}

@@ -51,7 +51,7 @@ export type SelectMenuListProps<
   Nullable extends boolean,
 > = SharedSelectProps<T, Nullable> & {
   modalRef: React.RefObject<ModalHandle | null>;
-  // Each option gets `${testID}-option-${key}`, using optionKey if given, else the option itself; the empty option's key is "none".
+  // Each option gets `${testID}-option-${key}`, using optionKey if given, else the option itself (so the empty option's key is "null").
   testID?: string;
 };
 
@@ -90,6 +90,8 @@ export const SelectMenuList = <T, Nullable extends boolean>({
       {optionsWithNull.map(option => {
         const itemLabel = option ? renderValue(option) : unselectedLabel!;
         const selected = option === value;
+        const optionTestID =
+          optionKey && option !== null ? optionKey(option) : String(option);
         let key;
         if (optionKey) {
           key = option === null ? null : optionKey(option);
@@ -99,10 +101,7 @@ export const SelectMenuList = <T, Nullable extends boolean>({
         return (
           <MenuItem
             key={key}
-            testID={
-              testID &&
-              `${testID}-option-${option === null ? 'none' : optionKey ? optionKey(option) : String(option)}`
-            }
+            testID={testID && `${testID}-option-${optionTestID}`}
             label={itemLabel}
             icon={selected ? 'check' : undefined}
             selected={selected}
