@@ -1,4 +1,4 @@
-// Helpers for the other starting-data scripts, saved in output.startingDataLib. Maestro scripts can't import each other, but functions saved on output stay callable from later scripts in the same flow, so sign-in-as-test-user.yaml runs this one first.
+// Helpers for data-sets.js, saved in output.startingDataLib. Maestro scripts can't import each other, but functions saved on output stay callable from later scripts in the same flow, so sign-in-as-test-user.yaml runs this one first.
 
 const PUSH_SITES = `
   mutation PushSites($input: UserDataPushInput!) {

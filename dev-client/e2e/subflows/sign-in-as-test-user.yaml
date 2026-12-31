@@ -1,5 +1,5 @@
 # Starts fresh and signs in as a new test user that only this flow uses, ending on the Sites screen (with its starting sites loaded, if any). Start flows that need a signed-in user with this. Opens the sign-in link on the welcome screen, which skips the welcome and login screens to save time; welcome-and-login.yaml takes a real user's route through those screens instead.
-# The user starts with no data. To start with some, pass the name of a script in e2e/starting-data, e.g.:
+# The user starts with no data. To start with some, pass the name of a data set in e2e/starting-data/data-sets.js, e.g.:
 #   - runFlow:
 #       file: subflows/sign-in-as-test-user.yaml
 #       env:
@@ -8,47 +8,20 @@ appId: org.terraso.landpks
 ---
 # Before starting the app, so a backend problem fails the flow right away.
 - runScript: create-test-user.js
-- runScript: ../starting-data/lib.js
-# One block per script in e2e/starting-data. They run before the app starts, so it downloads their data on its first sync. Maestro needs script paths when it reads a flow, so the path can't come from STARTING_DATA.
+# Before the app starts, so it downloads the data on its first sync. lib.js first, since data-sets.js uses its helpers.
 - runFlow:
     when:
-      true: ${typeof STARTING_DATA !== 'undefined' && STARTING_DATA === 'ten-sites'}
+      true: ${typeof STARTING_DATA !== 'undefined' && !!STARTING_DATA}
     commands:
-      - runScript: ../starting-data/ten-sites.js
-      - evalScript: ${output.startingData = STARTING_DATA}
-- runFlow:
-    when:
-      true: ${typeof STARTING_DATA !== 'undefined' && STARTING_DATA === 'project-and-sites'}
-    commands:
-      - runScript: ../starting-data/project-and-sites.js
-      - evalScript: ${output.startingData = STARTING_DATA}
-- runFlow:
-    when:
-      true: ${typeof STARTING_DATA !== 'undefined' && STARTING_DATA === 'sort-sites'}
-    commands:
-      - runScript: ../starting-data/sort-sites.js
-      - evalScript: ${output.startingData = STARTING_DATA}
-- runFlow:
-    when:
-      true: ${typeof STARTING_DATA !== 'undefined' && STARTING_DATA === 'two-sites'}
-    commands:
-      - runScript: ../starting-data/two-sites.js
-      - evalScript: ${output.startingData = STARTING_DATA}
-- runFlow:
-    when:
-      true: ${typeof STARTING_DATA !== 'undefined' && STARTING_DATA === 'one-site'}
-    commands:
-      - runScript: ../starting-data/one-site.js
-      - evalScript: ${output.startingData = STARTING_DATA}
-# Fails clearly when STARTING_DATA matched no block above, e.g. a typo.
-- evalScript: ${(function () { if (typeof STARTING_DATA !== 'undefined' && STARTING_DATA && output.startingData !== STARTING_DATA) { throw new Error('No starting data named "' + STARTING_DATA + '". Add a block for it in subflows/sign-in-as-test-user.yaml; see e2e/README.md.'); } })()}
+      - runScript: ../starting-data/lib.js
+      - runScript: ../starting-data/data-sets.js
 - runFlow: start-fresh.yaml
 - extendedWaitUntil:
     visible:
       id: welcome-screen
     timeout: 90000
 - runFlow: use-sign-in-link.yaml
-# Every starting-data script makes sites, and the first sync after signing in can take a while.
+# Every data set makes sites, and the first sync after signing in can take a while.
 - runFlow:
     when:
       true: ${typeof STARTING_DATA !== 'undefined' && !!STARTING_DATA}

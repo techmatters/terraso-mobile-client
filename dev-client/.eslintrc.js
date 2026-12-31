@@ -47,6 +47,8 @@ module.exports = {
         MAESTRO_E2E_BACKEND_URL: 'readonly',
         MAESTRO_E2E_FACTORY_SECRET: 'readonly',
         MAESTRO_FILENAME: 'readonly',
+        // A flow env var, which sign-in-as-test-user.yaml only runs data-sets.js with.
+        STARTING_DATA: 'readonly',
       },
     },
   ],
