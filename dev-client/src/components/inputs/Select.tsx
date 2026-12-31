@@ -51,6 +51,8 @@ export type SelectMenuListProps<
   Nullable extends boolean,
 > = SharedSelectProps<T, Nullable> & {
   modalRef: React.RefObject<ModalHandle | null>;
+  // Each option gets `${testID}-option-${key}`, using optionKey if given, else the option itself (so the empty option's key is "null").
+  testID?: string;
 };
 
 export type SelectProps<T, Nullable extends boolean> = SharedSelectProps<
@@ -59,6 +61,7 @@ export type SelectProps<T, Nullable extends boolean> = SharedSelectProps<
 > & {
   label?: string;
   disabled?: boolean;
+  testID?: string;
 } & ViewStyle;
 
 export const SelectMenuList = <T, Nullable extends boolean>({
@@ -70,6 +73,7 @@ export const SelectMenuList = <T, Nullable extends boolean>({
   unselectedLabel,
   renderValue,
   modalRef,
+  testID,
 }: SelectMenuListProps<T, Nullable>) => {
   const closeContainingModal = useCallback(
     () => modalRef.current?.onClose(),
@@ -86,6 +90,8 @@ export const SelectMenuList = <T, Nullable extends boolean>({
       {optionsWithNull.map(option => {
         const itemLabel = option ? renderValue(option) : unselectedLabel!;
         const selected = option === value;
+        const optionTestID =
+          optionKey && option !== null ? optionKey(option) : String(option);
         let key;
         if (optionKey) {
           key = option === null ? null : optionKey(option);
@@ -95,6 +101,7 @@ export const SelectMenuList = <T, Nullable extends boolean>({
         return (
           <MenuItem
             key={key}
+            testID={testID && `${testID}-option-${optionTestID}`}
             label={itemLabel}
             icon={selected ? 'check' : undefined}
             selected={selected}
@@ -119,6 +126,7 @@ export const Select = <T, Nullable extends boolean>({
   unselectedLabel,
   renderValue,
   disabled = false,
+  testID,
   ...style
 }: SelectProps<T, Nullable>) => {
   const ref = useRef<ModalHandle>(null);
@@ -128,6 +136,7 @@ export const Select = <T, Nullable extends boolean>({
       ref={ref}
       trigger={onOpen => (
         <Pressable
+          testID={testID}
           accessibilityState={{disabled}}
           onPress={disabled ? undefined : onOpen}>
           <Row
@@ -165,6 +174,7 @@ export const Select = <T, Nullable extends boolean>({
         unselectedLabel={unselectedLabel}
         renderValue={renderValue}
         modalRef={ref}
+        testID={testID}
       />
     </FormOverlaySheet>
   );

@@ -26,15 +26,18 @@ export type BottomNavButtonProps = {
   name: IconName;
   label: string;
   onPress: PressableProps['onPress'];
+  testID?: string;
 };
 
 export const BottomNavButton = ({
   name,
   label,
   onPress,
+  testID,
 }: BottomNavButtonProps) => {
   return (
     <Pressable
+      testID={testID}
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}>

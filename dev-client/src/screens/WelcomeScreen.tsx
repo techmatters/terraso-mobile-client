@@ -104,7 +104,7 @@ export const WelcomeScreen = () => {
       </ScrollView>
 
       <Fab
-        testID="welcome-get-started"
+        testID="welcome-get-started-button"
         onPress={onGetStarted}
         label={t('welcome.get_started')}
       />

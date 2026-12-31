@@ -36,6 +36,7 @@ export type MenuItemProps = {
   selected?: boolean;
   disabled?: boolean;
   onPress?: PressableProps['onPress'];
+  testID?: string;
 };
 
 export const MenuItem = ({
@@ -48,6 +49,7 @@ export const MenuItem = ({
   selected,
   disabled,
   onPress,
+  testID,
   children,
 }: React.PropsWithChildren<MenuItemProps>) => {
   const variantStyle = useMemo(() => {
@@ -63,6 +65,7 @@ export const MenuItem = ({
   return (
     <>
       <Pressable
+        testID={testID}
         /* The Ripple component doesn't allow null for onPress, so reduce it to either present or undefined */
         onPress={onPress ? () => onPress(undefined as any) : undefined}
         disabled={disabled}

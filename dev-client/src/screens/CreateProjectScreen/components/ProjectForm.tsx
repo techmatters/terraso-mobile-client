@@ -78,6 +78,7 @@ export default function ProjectForm() {
   return (
     <Column>
       <FormTextField<ProjectFormValues>
+        testID="create-project-name"
         name="name"
         maxLength={PROJECT_NAME_MAX_LENGTH}
         placeholder={t('projects.create.name_label')}

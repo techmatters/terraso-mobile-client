@@ -23,9 +23,10 @@ type Props = {
   label: string;
   onPress?: PressableProps['onPress'];
   disabled?: boolean;
+  testID?: string;
 };
 
-export const AddButton = ({label, onPress, disabled}: Props) => {
+export const AddButton = ({label, onPress, disabled, testID}: Props) => {
   return (
     <ContainedButton
       label={label}
@@ -33,6 +34,7 @@ export const AddButton = ({label, onPress, disabled}: Props) => {
       size="md"
       onPress={onPress}
       disabled={disabled}
+      testID={testID}
     />
   );
 };

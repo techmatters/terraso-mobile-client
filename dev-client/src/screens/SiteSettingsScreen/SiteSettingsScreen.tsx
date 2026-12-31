@@ -67,6 +67,7 @@ const DeleteButtonWrapper = ({disabled, onPress}: DeleteButtonWrapperProps) => {
 
   return (
     <DeleteButton
+      testID="site-settings-delete-button"
       label={t('site.dashboard.delete_button')}
       disabled={disabled}
       onPress={onPress}

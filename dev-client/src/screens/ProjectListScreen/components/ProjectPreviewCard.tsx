@@ -40,7 +40,7 @@ export const ProjectPreviewCard = ({project}: Props) => {
   }, [project, navigation]);
 
   return (
-    <Card onPress={goToProject}>
+    <Card testID="project-card" onPress={goToProject}>
       <Row mb="8px">
         <Heading variant="h6" color="primary.main">
           {project.name}

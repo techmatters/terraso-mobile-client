@@ -64,7 +64,10 @@ run_started=$(mktemp)
 # In the EXIT trap so an interrupted run (Ctrl-C) gets blanked too.
 trap 'blank_secrets_in_debug_logs; rm -f "$run_started"' EXIT
 status=0
+SECONDS=0
 "$MAESTRO" test -e "DEV_BUNDLE_URL=http://localhost:$METRO_PORT" "$@" || status=$?
+# Maestro prints no time when running a single flow.
+echo "Finished in $((SECONDS / 60))m $((SECONDS % 60))s"
 
 # Maestro exits 2 when it rejects the arguments, most likely because options were passed without a flow.
 if [[ $status -eq 2 ]]; then

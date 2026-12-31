@@ -89,18 +89,29 @@ The secret only guards your local backend, and only ever needs to match between 
 - **Select elements by `testID`** (`id: login-screen`). Maestro matches React Native's `testID` on both platforms. If an element has no `testID`, add one in the app rather than matching on visible text: text changes with the device language and copy edits.
 - **Wait for elements, not time.** Use `assertVisible` or `extendedWaitUntil` for things that load; avoid fixed delays.
 - **Start every flow with `runFlow: subflows/start-fresh.yaml`**, or a subflow that runs it (for a signed-in user, `runFlow: subflows/sign-in-as-test-user.yaml`, which skips the welcome and login screens and ends on the Sites screen; `welcome-and-login.yaml` covers those screens), so each flow passes on its own and in any order. (`runScript: subflows/create-test-user.js` may come first, as in `welcome-and-login.yaml`, so a backend problem fails the flow before the app opens.) Maestro doesn't reset the app between flows. Don't use `launchApp: {clearState: true}` instead: on a dev build it doesn't reconnect to Metro. Cleared state means the welcome screen shows first.
-- **Give the test user its starting data with a script in `starting-data/`**, rather than tapping through the app to create it. Pass the script's name to `subflows/sign-in-as-test-user.yaml` as `STARTING_DATA` (e.g. `ten-sites`: 10 sites, enough for the sites list to scroll); the comment at the top of that file shows how. See [Adding starting data](#adding-starting-data) to make a new one.
-- **Keep the device language set to English.** `subflows/start-fresh.yaml` dismisses the Expo developer menu by its English text ("Continue", "Close"). That menu is Expo's, so we can't add `testID`s to it.
+- **Give the test user its starting data with a script in `starting-data/`**, rather than tapping through the app to create it. Pass the script's name to `subflows/sign-in-as-test-user.yaml` as `STARTING_DATA` (e.g. `ten-sites`: 10 sites, enough for the sites list to scroll); the comment at the top of that file shows how. With starting data, the subflow also waits for the first sync to show the sites. See [Adding starting data](#adding-starting-data) to make a new one.
+- **Keep the device language set to English.** On iOS, signing in taps the system's prompts ("Open in LandPKS", "Allow While Using App") by their English text, since they aren't the app's and have no `testID`s.
+- **If an element's `testID` doesn't show up on iOS, look for an accessible wrapper around it.** iOS merges an accessible element's children into one element, hiding their `testID`s. React Native's `Pressable` is accessible by default, and so are `@gorhom/bottom-sheet` sheets (ours set `accessible={false}`). Put the `testID` on the wrapper, or set `accessible={false}` on it if what's inside is accessible on its own. The same merging is why flows match site and project names as `.*name.*` (see [Naming](#naming)).
+- **A floating button (`Fab`) passed as a modal's `trigger` doesn't show up on iOS**, not even its text. The trigger's wrapper has no height, and iOS leaves out the button drawn outside it. Render the button outside the modal and open the modal through a ref, as `SiteTransferProjectScreen` does.
+- **Navigating the sites list:** To see more than one site in the sites list, run `subflows/expand-sites-list.yaml` first.
+- **Location:** `start-fresh.yaml` sets the device's location, since the device keeps the last one set between flows. A flow that needs a particular location (e.g. for distance sorting) calls `setLocation` after it, as `sort-sites.yaml` does.
 - **Don't use Maestro Cloud** (`maestro cloud`, `maestro login`): it uploads the app build to Maestro's servers.
+
+### Naming
+
+- **`testID`s** are kebab-case: `<screen or component>-<what it is or does>`, ending in the element's kind where it has one, e.g. `create-site-submit-button`, `site-settings-delete-button`, `project-list-empty`. A shared component's own `testID` starts with the component's name (`screen-back-button`, `confirm-modal-confirm-button`). Components that make one per item add the item's key: `site-sort-select-option-nameAsc`, `site-transfer-checkbox-<site ID>`.
+- **Site and project names are matched as `.*name.*`**, not exactly. On iOS, a site card's text is its name merged with its map thumbnail's labels ("Compass About this map ... <name> Show <name> on map"), and the map's site popup is similar. So a name that's part of another one on the same screen matches both: `E2E site 1` would also match `E2E site 10`. In starting data, give each site a name that isn't part of any other site's name in the same script.
+- **Name test data with an `E2E` prefix** (`E2E project`, `E2E sort Alpha`), so it's easy to spot in the app and the backend.
 
 ### Adding starting data
 
 Starting-data scripts run on this computer after the test user is created and before the app signs in, so the app downloads the data on its first sync. To add one, e.g. `one-project`:
 
-1. Add `starting-data/one-project.js`. Copy [ten-sites.js](starting-data/ten-sites.js) as a starting point. A script can use:
-   - `MAESTRO_E2E_BACKEND_URL`, the backend's address, and `output.testUser.accessToken`, to call the GraphQL API (`/graphql/`) as the test user. Create data through the same mutations the app uses, so it looks like data a user made.
-   - Maestro's `http.post` and `json`.
+1. Add `starting-data/one-project.js`. Copy [two-sites.js](starting-data/two-sites.js) as a starting point. Create data through the same mutations the app uses, so it looks like data a user made. Use the helpers in `output.startingDataLib`, from [lib.js](starting-data/lib.js), which `sign-in-as-test-user.yaml` runs first:
+   - `site(name, latitude, longitude, fields)` makes a new private site; `fields` adds or overrides fields, e.g. `projectId`.
+   - `pushSites(sites)` creates them through `pushUserData`.
+   - `graphql(what, query, variables)` calls any other mutation as the test user, as [project-and-sites.js](starting-data/project-and-sites.js) does for `addProject`.
 
-   Throw an `Error` if the backend reports a failure, so the flow stops with that message instead of failing later on a missing screen element.
+   The helpers throw an `Error` if the backend reports a failure, so the flow stops with that message instead of failing later on a missing screen element. Do the same for failures the backend reports inside a mutation's result, e.g. `addProject`'s `errors`. Maestro scripts can't import each other, which is why the helpers come through `output`.
 2. In [subflows/sign-in-as-test-user.yaml](subflows/sign-in-as-test-user.yaml), copy the `ten-sites` block and change both mentions of the name. Maestro needs every script's path when it reads a flow, so it can't build the path from `STARTING_DATA`. A name with no block fails with "No starting data named …".
 3. Use it in a flow with `STARTING_DATA: one-project`, and run that flow.

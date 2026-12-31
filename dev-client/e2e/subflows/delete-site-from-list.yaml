@@ -1,0 +1,26 @@
+# From the Sites screen, opens the site named SITE_NAME from the sites list, deletes it from its settings, and checks it's gone from the list.
+# Names are matched as ".*name.*", so SITE_NAME mustn't be part of another site's name; see e2e/README.md, "Naming".
+appId: org.terraso.landpks
+---
+- runFlow: expand-sites-list.yaml
+- extendedWaitUntil:
+    visible:
+      text: .*${SITE_NAME}.*
+    timeout: 15000
+# Skips the card's "Show <name> on map" button, which Android reports as a separate element; tapping it shows the site on the map instead of opening it.
+- tapOn:
+    text: (?!Show ).*${SITE_NAME}.*
+- tapOn:
+    id: site-tabs-settings-button
+- tapOn:
+    id: site-settings-delete-button
+- tapOn:
+    id: confirm-modal-confirm-button
+- extendedWaitUntil:
+    visible:
+      id: sites-screen
+    timeout: 15000
+- extendedWaitUntil:
+    notVisible:
+      text: .*${SITE_NAME}.*
+    timeout: 15000

@@ -45,7 +45,8 @@ export const BadgedIconButton = forwardRef<ViewInstance, BadgedIconButtonProps>(
     ref,
   ) => {
     return (
-      <Pressable onPress={onPress}>
+      // The testID goes here, not on the IconButton: on iOS this accessible wrapper merges its children into one element, hiding their testIDs.
+      <Pressable testID={testID} onPress={onPress}>
         {badgeNum > 0 && (
           <Badge
             variant="notification"
@@ -59,7 +60,6 @@ export const BadgedIconButton = forwardRef<ViewInstance, BadgedIconButtonProps>(
           variant="light-filled"
           name={name}
           accessibilityLabel={accessibilityLabel}
-          testID={testID}
           onPress={onPress}
         />
       </Pressable>

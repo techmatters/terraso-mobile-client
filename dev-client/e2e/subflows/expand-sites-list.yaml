@@ -1,0 +1,14 @@
+# On the Sites screen, drags the sites list sheet all the way up by its handle. It opens at half height, which on small screens (e.g. the Android emulator) shows only one site.
+appId: org.terraso.landpks
+---
+- extendedWaitUntil:
+    visible:
+      id: site-list-header
+    timeout: 15000
+# The handle, not the list: a long drag on the list also scrolls it once the sheet is fully up, hiding the list's header. The label is the bottom-sheet library's fixed default, not app text, so it doesn't change with the device language.
+- swipe:
+    from:
+      text: Bottom sheet handle
+    direction: UP
+- waitForAnimationToEnd:
+    timeout: 5000

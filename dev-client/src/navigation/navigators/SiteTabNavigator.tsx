@@ -55,7 +55,11 @@ export const SiteTabNavigator = memo(({siteId, initialTab}: Props) => {
           name={name as SiteTabName}
           key={name}
           initialParams={{siteId}}
-          options={{...defaultOptions, tabBarLabel: t(`site.tabs.${name}`)}}
+          options={{
+            ...defaultOptions,
+            tabBarLabel: t(`site.tabs.${name}`),
+            tabBarButtonTestID: `site-tab-${name.toLowerCase()}`,
+          }}
           children={props => <View {...((props.route.params ?? {}) as any)} />}
         />
       )),

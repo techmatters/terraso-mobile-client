@@ -74,11 +74,13 @@ export const BottomNavigator = memo(
         <Row bg="primary.main" justifyContent="space-around" pb={2}>
           <BottomNavButton
             name="location-pin"
+            testID="bottom-nav-sites-button"
             label={t('bottom_navigation.sites')}
             onPress={onSites}
           />
           <BottomNavButton
             name="work"
+            testID="bottom-nav-projects-button"
             label={t('bottom_navigation.projects')}
             onPress={onProject}
           />

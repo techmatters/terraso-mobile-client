@@ -9,7 +9,7 @@ appId: org.terraso.landpks
       id: welcome-screen
     timeout: 90000
 - tapOn:
-    id: welcome-get-started
+    id: welcome-get-started-button
 - extendedWaitUntil:
     visible:
       id: login-screen
@@ -17,16 +17,16 @@ appId: org.terraso.landpks
 # The buttons replace an offline notice once the app confirms it's online, which can take a moment.
 - extendedWaitUntil:
     visible:
-      id: login-google
+      id: login-google-button
     timeout: 15000
 - assertVisible:
-    id: login-microsoft
+    id: login-microsoft-button
 - runFlow:
     when:
       platform: iOS
     commands:
       - assertVisible:
-          id: login-apple
+          id: login-apple-button
 - runFlow: subflows/use-sign-in-link.yaml
 - assertVisible:
     id: sites-screen

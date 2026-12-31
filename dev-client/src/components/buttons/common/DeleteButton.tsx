@@ -24,14 +24,16 @@ type Props = {
   label?: string;
   disabled?: boolean;
   onPress?: PressableProps['onPress'];
+  testID?: string;
 };
 
-export const DeleteButton = ({label, disabled, onPress}: Props) => {
+export const DeleteButton = ({label, disabled, onPress, testID}: Props) => {
   const {t} = useTranslation();
   label = label ?? t('general.delete');
 
   return (
     <TextButton
+      testID={testID}
       label={label}
       type="destructive"
       leftIcon="delete"

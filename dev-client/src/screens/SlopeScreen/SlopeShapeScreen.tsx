@@ -190,6 +190,7 @@ export const SlopeShapeScreen = ({siteId}: Props) => {
                 </Column>
               </Column>
               <ImageRadio
+                testID="slope-shape"
                 value={
                   downSlope && crossSlope
                     ? `${downSlope}:${crossSlope}`
