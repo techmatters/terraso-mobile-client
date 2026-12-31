@@ -32,6 +32,7 @@ export const AddSoilDepthButton = ({onPress}: AddSoilDepthButtonProps) => {
 
   return (
     <TouchableRipple
+      testID="add-soil-depth-button"
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress ?? undefined}

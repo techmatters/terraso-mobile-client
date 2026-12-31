@@ -99,6 +99,7 @@ export const AddDepthOverlaySheet = ({
               <EnabledInputToggles requiredInputs={requiredInputs} />
               <Row justifyContent="flex-end" alignItems="center" space={5}>
                 <ContainedButton
+                  testID="add-depth-save-button"
                   size="lg"
                   onPress={() => handleSubmit()}
                   disabled={!isValid || isSubmitting || !dirty}

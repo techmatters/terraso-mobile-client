@@ -1,0 +1,34 @@
+# Opens the Select (components/inputs/Select.tsx) whose testID is SELECT and taps its option OPTION, the part of the option's testID after "-option-". FIRST_OPTION is the list's first option, where the swipe starts when OPTION is below the options sheet's fold; it defaults to "null", the empty option of a nullable Select.
+# Swipes once at most, so OPTION must be within one swipe of the top of the list.
+appId: org.terraso.landpks
+---
+- evalScript: "${output.selectFirstOption = typeof FIRST_OPTION === 'undefined' ? 'null' : FIRST_OPTION}"
+- tapOn:
+    id: ${SELECT}
+- extendedWaitUntil:
+    visible:
+      id: ${SELECT}-option-${output.selectFirstOption}
+    timeout: 5000
+# Checks "visible" rather than "notVisible": a notVisible check on an element that's on screen waits several seconds before giving up, and the option is usually on screen.
+- evalScript: ${output.selectOptionTapped = false}
+- runFlow:
+    when:
+      visible:
+        id: ${SELECT}-option-${OPTION}
+    commands:
+      - tapOn:
+          id: ${SELECT}-option-${OPTION}
+      - evalScript: ${output.selectOptionTapped = true}
+# Swiped from the first option, since Maestro's scrollUntilVisible swipes the middle of the screen, which is above the options sheet.
+- runFlow:
+    when:
+      true: ${!output.selectOptionTapped}
+    commands:
+      - swipe:
+          from:
+            id: ${SELECT}-option-${output.selectFirstOption}
+          direction: UP
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - tapOn:
+          id: ${SELECT}-option-${OPTION}

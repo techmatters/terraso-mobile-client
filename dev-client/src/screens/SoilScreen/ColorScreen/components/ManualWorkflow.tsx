@@ -155,6 +155,7 @@ export const ManualWorkflow = (props: SoilPitInputScreenProps) => {
               <Select
                 disabled={isViewer}
                 nullable
+                testID="color-hue-substep-select"
                 options={validOptions.substeps}
                 value={color.substep}
                 label={t('soil.color.hue')}
@@ -169,6 +170,7 @@ export const ManualWorkflow = (props: SoilPitInputScreenProps) => {
             <Select
               disabled={isViewer}
               nullable
+              testID="color-hue-select"
               options={soilColorHues}
               value={color.hue}
               label={t('soil.color.hue')}
@@ -183,6 +185,7 @@ export const ManualWorkflow = (props: SoilPitInputScreenProps) => {
               disabled={isViewer}
               nullable
               value={color.value}
+              testID="color-value-select"
               options={validOptions.values}
               onValueChange={onUpdateValue}
               renderValue={value => value.toString()}
@@ -200,6 +203,7 @@ export const ManualWorkflow = (props: SoilPitInputScreenProps) => {
               disabled={isViewer}
               nullable
               value={color.chroma}
+              testID="color-chroma-select"
               options={validOptions.chromas}
               onValueChange={onUpdateChroma}
               renderValue={chroma => chroma.toString()}

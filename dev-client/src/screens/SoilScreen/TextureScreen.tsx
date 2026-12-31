@@ -197,6 +197,7 @@ export const TextureScreen = (props: SoilPitInputScreenProps) => {
                 </Row>
                 <Box height="sm" />
                 <Select
+                  testID="soil-texture-select"
                   disabled={isViewer}
                   nullable
                   label={t('soil.texture.label')}
@@ -233,6 +234,7 @@ export const TextureScreen = (props: SoilPitInputScreenProps) => {
                 </Row>
                 <Box height="10px" />
                 <ImageRadio
+                  testID="rock-fragment-volume"
                   value={depthData?.rockFragmentVolume}
                   options={fragmentOptions}
                   minimumPerRow={2}

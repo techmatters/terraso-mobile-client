@@ -34,6 +34,7 @@ export const DepthTextForm = () => {
   return (
     <>
       <FormTextField<DepthTextFormInput>
+        testID="depth-label"
         name="label"
         placeholder={t('soil.depth.label_placeholder')}
         label={t('soil.depth.label_placeholder')}
@@ -42,6 +43,7 @@ export const DepthTextForm = () => {
       />
       <Box flex={1}>
         <FormTextField<DepthTextFormInput>
+          testID="depth-start"
           name="start"
           type="numeric"
           placeholder={t('soil.depth.start_label', {
@@ -56,6 +58,7 @@ export const DepthTextForm = () => {
       <VerticalSpacer />
       <Box flex={1}>
         <FormTextField<DepthTextFormInput>
+          testID="depth-end"
           name="end"
           type="numeric"
           placeholder={t('soil.depth.end_label', {
