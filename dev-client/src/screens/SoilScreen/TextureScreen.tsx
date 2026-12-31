@@ -197,7 +197,7 @@ export const TextureScreen = (props: SoilPitInputScreenProps) => {
                 </Row>
                 <Box height="sm" />
                 <Select
-                  testID="soil-texture"
+                  testID="soil-texture-select"
                   disabled={isViewer}
                   nullable
                   label={t('soil.texture.label')}

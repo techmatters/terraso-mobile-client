@@ -1,8 +1,8 @@
-# Opens the Select (components/inputs/Select.tsx) whose testID is SELECT and taps its option OPTION, the part of the option's testID after "-option-". FIRST_OPTION is the list's first option, where the swipe starts when OPTION is below the options sheet's fold; it defaults to "none", the empty option of a nullable Select.
+# Opens the Select (components/inputs/Select.tsx) whose testID is SELECT and taps its option OPTION, the part of the option's testID after "-option-". FIRST_OPTION is the list's first option, where the swipe starts when OPTION is below the options sheet's fold; it defaults to "null", the empty option of a nullable Select.
 # Swipes once at most, so OPTION must be within one swipe of the top of the list.
 appId: org.terraso.landpks
 ---
-- evalScript: "${output.selectFirstOption = typeof FIRST_OPTION === 'undefined' ? 'none' : FIRST_OPTION}"
+- evalScript: "${output.selectFirstOption = typeof FIRST_OPTION === 'undefined' ? 'null' : FIRST_OPTION}"
 - tapOn:
     id: ${SELECT}
 - extendedWaitUntil:

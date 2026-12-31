@@ -5,14 +5,6 @@ appId: org.terraso.landpks
 ---
 - tapOn:
     id: list-filter-open-button
-- tapOn:
-    id: site-sort-select
-- extendedWaitUntil:
-    visible:
-      id: site-sort-select-option-nameAsc
-    timeout: 5000
-# Checks "visible" rather than "notVisible": a notVisible check on an element that's on screen waits several seconds before giving up, and the option is usually on screen.
-- evalScript: ${output.sortOptionTapped = false}
 - runFlow:
     file: select-option.yaml
     env:

@@ -5,11 +5,6 @@ appId: org.terraso.landpks
     file: subflows/sign-in-as-test-user.yaml
     env:
       STARTING_DATA: one-site
-# The first sync after signing in can take a while.
-- extendedWaitUntil:
-    visible:
-      id: site-card
-    timeout: 30000
 - tapOn:
     id: site-card
 - tapOn:
@@ -23,6 +18,12 @@ appId: org.terraso.landpks
 - tapOn:
     id: depth-start
 - inputText: '200'
+# On Android the number keypad covers the To field, and the sheet doesn't scroll it into view. Android only, since hideKeyboard is unreliable on iOS (see create-site-from-map.yaml).
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - tapOn:
     id: depth-end
 - inputText: '250'
@@ -32,11 +33,10 @@ appId: org.terraso.landpks
 - inputText: E2E depth
 - pressKey: Enter
 - tapOn:
-    id: add-depth-save
+    id: add-depth-save-button
 - scrollUntilVisible:
     element:
       id: soil-depth-200-250-soilColor
-
 - assertNotVisible:
     id: soil-depth-200-250-soilTexture-value
 - tapOn:
@@ -44,8 +44,12 @@ appId: org.terraso.landpks
 - runFlow:
     file: subflows/select-option.yaml
     env:
-      SELECT: soil-texture
+      SELECT: soil-texture-select
       OPTION: LOAM
+# Below the texture class and texture guide button, so it can start off screen on smaller phones.
+- scrollUntilVisible:
+    element:
+      id: rock-fragment-volume-VOLUME_1_15
 - tapOn:
     id: rock-fragment-volume-VOLUME_1_15
 - tapOn:
@@ -58,33 +62,36 @@ appId: org.terraso.landpks
     id: soil-depth-200-250-rockFragmentVolume-value
 - assertNotVisible:
     id: soil-depth-200-250-soilColor-value
-    
 # 10YR 4/3, a common soil color. Hue first, since it limits the other choices.
 - tapOn:
     id: soil-depth-200-250-soilColor
 - runFlow:
     file: subflows/select-option.yaml
     env:
-      SELECT: color-hue
+      SELECT: color-hue-select
       OPTION: YR
 - runFlow:
     file: subflows/select-option.yaml
     env:
-      SELECT: color-hue-substep
+      SELECT: color-hue-substep-select
       OPTION: '10'
 - runFlow:
     file: subflows/select-option.yaml
     env:
-      SELECT: color-value
+      SELECT: color-value-select
       OPTION: '4'
 - runFlow:
     file: subflows/select-option.yaml
     env:
-      SELECT: color-chroma
+      SELECT: color-chroma-select
       OPTION: '3'
+# Done stays disabled until the color is complete, so tapping it also checks that.
 - tapOn:
-    id: screen-back-button
+    id: done-button
 - extendedWaitUntil:
     visible:
       id: soil-depth-200-250-soilColor-value
     timeout: 10000
+# Munsell notation isn't translated, so unlike texture and rock fragment volume, the saved color can be checked by its text. Matched as .*text.*, since iOS merges it with the row's label.
+- assertVisible:
+    text: .*10YR 4/3.*
