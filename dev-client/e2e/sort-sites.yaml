@@ -5,7 +5,7 @@ appId: org.terraso.landpks
     file: subflows/sign-in-as-test-user.yaml
     env:
       STARTING_DATA: sort-sites
-# Distance sorting measures from here; keep it equal to ORIGIN in starting-data/sort-sites.js. After signing in, since start-fresh.yaml sets its own location.
+# Distance sorting measures from here; keep it equal to the sort-sites ORIGIN in starting-data/data-sets.js. After signing in, since start-fresh.yaml sets its own location.
 - setLocation:
     latitude: -0.2
     longitude: -78.5
